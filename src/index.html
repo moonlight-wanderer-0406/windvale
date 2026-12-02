@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#769da8">
+  <title>风眠镇 · Windvale</title>
+  <!-- STYLE -->
+</head>
+<body>
+  <main aria-label="风眠镇实时三维场景">
+    <canvas id="town" aria-label="可旋转、缩放和平移的小镇全景"></canvas>
+    <div class="scrim" aria-hidden="true"></div>
+    <footer class="interface">
+      <div class="identity"><h1>风眠镇</h1><span>WINDVALE</span></div>
+      <div class="tools">
+        <p class="gesture"><span class="desktop">拖动旋转 · 滚轮缩放 · 右键平移</span><span class="touch">单指旋转 · 双指缩放和平移</span></p>
+        <nav aria-label="镜头与显示">
+          <button type="button" id="view" aria-expanded="false" aria-controls="views">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3"/></svg><span>视角</span>
+          </button>
+          <button type="button" id="tour" aria-pressed="false" title="缓慢移动镜头">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 13 7-13 7z"/></svg><span>漫游</span>
+          </button>
+          <button type="button" id="home" title="恢复默认视角（R）">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 1.8 6.1M4 5v6h6"/></svg><span>复位</span>
+          </button>
+          <button type="button" id="full" aria-pressed="false" title="全屏（F）">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span>全屏</span>
+          </button>
+          <div id="views" hidden>
+            <button type="button" data-camera="bakery">面包店</button>
+            <button type="button" data-camera="landing">临江露台</button>
+            <button type="button" data-camera="river">江面</button>
+            <button type="button" data-camera="aerial">鸟瞰</button>
+          </div>
+        </nav>
+      </div>
+    </footer>
+    <p id="loading" role="status">正在进入风眠镇…</p>
+    <p id="notice" aria-live="polite"></p>
+  </main>
+  <!-- SCRIPT -->
+</body>
+</html>
