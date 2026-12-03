@@ -4,7 +4,8 @@ import { batch, box, mat, mesh, rng } from './kit.js';
 import { buildTerrain } from './terrain.js';
 import { buildRiver } from './river.js';
 import { buildLandscape } from './landscape.js';
-import { buildArchitecture } from './architecture.js';
+import { buildStreetDetails } from './architecture.js';
+import { readAssets, placeAssets } from './blender-assets.js';
 import { buildGarden } from './garden.js';
 
 const canvas=document.querySelector('#town');
@@ -15,7 +16,7 @@ const query=new URLSearchParams(location.search);
 const proof=query.has('proof') || query.has('film');
 if(proof) doc.classList.add('proof');
 
-function boot() {
+async function boot() {
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -26,9 +27,9 @@ function boot() {
   renderer.info.autoReset=false;
   const scene=new THREE.Scene();
   scene.background=new THREE.Color('#a5c8ce');
-  scene.fog=new THREE.Fog('#a9c4c1',55,176);
-  const sun=new THREE.Vector3(-27,36,21);
-  const sunlight=new THREE.DirectionalLight('#ffdda6',2.05);
+  scene.fog=new THREE.Fog('#b6c7c1',48,212);
+  const sun=new THREE.Vector3(-25,31,31);
+  const sunlight=new THREE.DirectionalLight('#ffe1b3',2.52);
   sunlight.position.copy(sun);
   sunlight.target.position.set(-1,0,1);
   sunlight.castShadow=true;
@@ -38,13 +39,16 @@ function boot() {
   sunlight.shadow.camera.bottom=-30;
   sunlight.shadow.camera.near=1;
   sunlight.shadow.camera.far=102;
-  sunlight.shadow.normalBias=.042;
-  sunlight.shadow.bias=-.00019;
+  sunlight.shadow.normalBias=.023;
+  sunlight.shadow.bias=-.00010;
+  sunlight.shadow.radius=2.25;
   sunlight.shadow.mapSize.setScalar(innerWidth<720?1536:2048);
-  const skyFill=new THREE.HemisphereLight('#dcecff','#887451',1.53);
-  const bounce=new THREE.DirectionalLight('#e8ece0',.25);
+  const skyFill=new THREE.HemisphereLight('#d3e2ef','#9f896e',1.31);
+  const bounce=new THREE.DirectionalLight('#eadaba',.26);
   bounce.position.set(19,8,-12);
-  scene.add(sunlight,sunlight.target,skyFill,bounce);
+  const bakeryLight=new THREE.PointLight('#ffcf89',7,4,2);
+  bakeryLight.position.set(-8.80,2.18,6.93);
+  scene.add(sunlight,sunlight.target,skyFill,bounce,bakeryLight);
 
   const camera=new THREE.PerspectiveCamera(47, 1, .16, 365);
   const controls=new OrbitControls(camera,canvas);
@@ -56,13 +60,15 @@ function boot() {
   controls.rotateSpeed=.65;
   controls.zoomSpeed=.80;
   controls.panSpeed=.75;
-  controls.maxTargetRadius=60;
+  controls.maxTargetRadius=170;
 
   const views={
-    home:[[.65,4.38,26.4],[-.10,5.0,-9]],
-    bakery:[[-6.3,2.85,12.6],[-10.25,3.15,3.5]],
+    home:[[-3.90,3.04,18.5],[1.56,3.80,-9.8]],
+    bakery:[[-5.45,2.85,12.6],[-9.30,3.15,3.5]],
     landing:[[14.75,3.05,12.9],[6.1,1.9,5.35]],
     river:[[23.0,.62,14.3],[14.8,6.8,-46.0]],
+    wintergarden:[[-.24,3.05,8.65],[4.05,3.66,-3.27]],
+    castle:[[51.5,31.2,-43.4],[63.4,32.9,-76]],
     aerial:[[36,27,38],[-.5,10.1,-14]],
     reverse:[[-24,13,-25],[-2,4,1]],
     macro:[[-7.65,1.62,10.4],[-13.2,1.20,8.1]],
@@ -87,11 +93,22 @@ function boot() {
   }
 
   const updates=[];
-  const ctx={THREE,scene,batch,box,mat,mesh,rng,sun,animate:fn=>updates.push(fn)};
+  const assets=await readAssets();
+  const ctx={THREE,scene,batch,box,mat,mesh,rng,sun,layout:[],animate:fn=>updates.push(fn)};
   buildTerrain(ctx);
-  Object.assign(ctx,buildRiver(ctx));
-  buildLandscape(ctx);
-  buildArchitecture(ctx);
+  Object.assign(ctx,buildRiver(ctx,assets));
+  buildLandscape(ctx,assets.falls,assets.clouds);
+  const characterAnchor=placeAssets(ctx,assets.world);
+  function characterShadows(object) {
+    object.traverse(part=>{
+      if(part.isMesh)part.castShadow=part.receiveShadow=true;
+    });
+    renderer.shadowMap.needsUpdate=true;
+  }
+  characterShadows(characterAnchor);
+  characterAnchor.addEventListener('childadded',e=>characterShadows(e.child));
+  characterAnchor.addEventListener('childremoved',()=>{renderer.shadowMap.needsUpdate=true;});
+  buildStreetDetails(ctx);
   buildGarden(ctx);
 
   const homeButton=document.querySelector('#home');
@@ -152,8 +169,8 @@ function boot() {
     if(event.key==='Escape') menu(false);
   });
 
-  const tourPath=new THREE.CatmullRomCurve3([views.home[0],[1.6,4.10,23.0],[5.0,3.9,19.0],[9.4,4.0,14.9],[15.0,4.8,9.0],[20.0,5.1,.2]].map(vector));
-  const lookPath=new THREE.CatmullRomCurve3([views.home[1],[-1,4.98,-9.4],[2.3,4.3,-13.1],[8.4,5.5,-23],[15.8,8.5,-34],[26,12.0,-51]].map(vector));
+  const tourPath=new THREE.CatmullRomCurve3([views.home[0],[-3.58,2.98,16.96],[-2.90,2.77,14.98],[-.88,2.61,13.33],[2.10,2.79,12.89],[4.71,3.08,12.38],[7.24,3.43,12.75],[10.76,3.58,13.46]].map(vector));
+  const lookPath=new THREE.CatmullRomCurve3([views.home[1],[-.30,3.87,-8.3],[-1.58,3.73,-7.19],[.29,3.48,-6.74],[3.45,3.71,-6.17],[5.25,4.02,-7.84],[11.6,5.41,-18],[32.6,10.1,-46]].map(vector));
   const tourPortraitOffset=vector(views.home[0]).sub(vector(views.home[1])).multiplyScalar(.63);
   let elapsed=0;
   function stopTour() {
@@ -172,11 +189,11 @@ function boot() {
   });
   controls.addEventListener('start',()=>{currentView=null;stopTour();});
 
-  let frameCount=0;
+  let frameCount=0,lastShadowTime=-Infinity,overCastle=false;
   function draw(time,delta) {
     if(tourElapsed>=0) {
       tourElapsed=Math.max(0,time-tourOriginTime);
-      const t=Math.min(1,tourElapsed/32), eased=t*t*(3-2*t);
+      const t=Math.min(1,tourElapsed/47), eased=t*t*(3-2*t);
       tourPath.getPoint(eased,camera.position);
       lookPath.getPoint(eased,controls.target);
       if(camera.aspect<.93) camera.position.addScaledVector(tourPortraitOffset,(1-t)**3);
@@ -188,6 +205,21 @@ function boot() {
       camera.lookAt(controls.target);
     }
     for(const step of updates) step(time,delta);
+    const castleView=camera.position.z < -28 && Math.hypot(camera.position.x-64,camera.position.z+76)<62;
+    if(castleView!==overCastle){
+      overCastle=castleView;
+      if(castleView)sunlight.target.position.set(64,29,-76);
+      else sunlight.target.position.set(-1,0,1);
+      sunlight.position.copy(sunlight.target.position).add(sun);
+      const extent=castleView?21:32;
+      Object.assign(sunlight.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent});
+      sunlight.shadow.camera.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate=true;
+    }
+    if(camera.position.lengthSq()<1700 && Math.abs(time-lastShadowTime)>.24){
+      renderer.shadowMap.needsUpdate=true;
+      lastShadowTime=time;
+    }
     renderer.info.reset();
     renderer.render(scene,camera);
     frameCount++;
@@ -196,6 +228,7 @@ function boot() {
   loading.hidden=true;
   doc.dataset.ready='true';
   window.windvale={
+    characterAnchor,
     view(name){setView(name);draw(elapsed,0);},
     seek(time){elapsed=Number(time)||0;draw(elapsed,0);},
     pose(position,focus){controls.target.fromArray(focus);camera.position.fromArray(position);draw(elapsed,0);},
@@ -212,8 +245,8 @@ function boot() {
   });
 }
 
-requestAnimationFrame(()=>{
-  try {boot();}
+requestAnimationFrame(async()=>{
+  try {await boot();}
   catch(error) {
     console.error(error);
     loading.textContent='无法打开风眠镇。请使用启用 WebGL 2 的浏览器。';

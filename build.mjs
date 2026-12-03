@@ -1,12 +1,16 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { gzipSync } from 'node:zlib';
 
 const [template, css, license, result] = await Promise.all([
   readFile('src/index.html', 'utf8'),
   readFile('src/style.css', 'utf8'),
   readFile('node_modules/three/LICENSE', 'utf8'),
   build({ entryPoints: ['src/main.js'], bundle: true, minify: true, write: false,
-    format: 'iife', target: ['chrome110', 'firefox115', 'safari16.4'] }),
+    format: 'iife', target: ['chrome110', 'firefox115', 'safari16.4'], loader:{'.png':'dataurl'},
+    plugins:[{name:'pack-blender-assets',setup(builder){
+      builder.onLoad({filter:/\.glb$/},async({path})=>({contents:gzipSync(await readFile(path)),loader:'binary'}));
+    }}] }),
 ]);
 
 const page = template.replace('<!-- STYLE -->', () => `<style>${css}</style>`)

@@ -128,82 +128,6 @@ function instancer(parent, geometry, material, entries, shadows) {
   return mesh;
 }
 
-function oldTree(ctx, rnd) {
-  const root = group(ctx.scene, -14.05, -0.03, 10.15);
-  const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.97 });
-  const barkBase = color('#735b40');
-  const barkLight = color('#a38661');
-  const barkDark = color('#4d4131');
-  const moss = color('#82844b');
-  const leafMaterial = windMaterial(ctx, 0.117);
-  const leaves = [];
-  const greenery = ['#546838', '#647a3d', '#7b8842', '#839750', '#9ba253', '#abb869', '#536c42', '#6b8652'].map(color);
-  const barkBatch = ctx.batch(root);
-
-  function grow(coords, radii, rings, sides) {
-    const geometry = taperedTube(coords, radii, rings, sides, (t, angle, p) => {
-      const vein = Math.sin(7 * angle + 4.5 * t) + 0.65 * Math.sin(13 * angle - t * 11);
-      const facing = 0.5 + 0.5 * Math.sin(angle + 0.5);
-      const shade = barkBase.clone().lerp(vein > 0 ? barkLight : barkDark, Math.abs(vein) * 0.27 + facing * 0.11);
-      const mossCoverage = Math.max(0, 1 - p.y * 0.38) * (0.55 + 0.4 * Math.sin(p.x * 8 + angle * 3));
-      return shade.lerp(moss, Math.max(0, mossCoverage) * 0.75);
-    });
-    barkBatch.add(geometry, wood);
-  }
-
-  grow([v(0, -0.22, 0), v(-0.23, 1.3, 0.03), v(-0.39, 2.78, -0.16), v(-0.16, 4.25, -0.24), v(0.11, 5.53, -0.3), v(0.26, 6.88, -0.52)], [0.73, 0.52, 0.46, 0.34, 0.24, 0.045], 24, 17);
-  for (let i = 0; i < 8; i++) {
-    const a = i * tau / 8 + rnd() * 0.3;
-    const s = 1.02 + rnd() * 0.84;
-    grow([v(Math.cos(a) * 0.06, 0.58 + rnd() * 0.16, Math.sin(a) * 0.06), v(Math.cos(a) * 0.53, 0.2, Math.sin(a) * 0.55), v(Math.cos(a) * s, -0.095, Math.sin(a) * s)], [0.23 + rnd() * 0.1, 0.16, 0.008], 8, 8);
-  }
-
-  const boughs = [
-    [[-0.35, 2.65, -0.15], [-1.52, 4.1, 0.16], [-3.78, 5.37, 0.85], [-5.04, 6.26, 0.42]],
-    [[-0.36, 3.26, -0.17], [-0.75, 4.4, 1.63], [-1.92, 5.67, 3], [-2.55, 6.86, 3.6]],
-    [[-0.2, 3.89, -0.21], [0.65, 5.1, -1.33], [2.14, 6.5, -2.47], [3.7, 7.12, -2.68]],
-    [[-0.05, 4.37, -0.28], [0.64, 5.69, 0.65], [1.84, 7.01, 1.56], [3.43, 7.82, 1.88]],
-    [[0.11, 5.37, -0.35], [-1.18, 6.55, -1.34], [-2.25, 7.78, -2.16], [-3.58, 8.29, -2.39]],
-    [[0.23, 5.8, -0.49], [0.41, 7.02, -0.54], [-0.35, 8.55, -0.15], [-0.03, 9.75, 0.02]],
-    [[0.07, 5.31, -0.31], [0.91, 7.57, 0.65], [3.04, 9.17, 1.24], [5.46, 9.96, 2.46], [8.02, 10.72, 2.92], [10.72, 10.56, 2.23]],
-  ];
-
-  function cluster(center, width, depth, height, count) {
-    const hue = Math.floor(rnd() * greenery.length);
-    for (let i = 0; i < count; i++) {
-      const azimuth = rnd() * tau;
-      const latitude = 2 * rnd() - 1;
-      const radius = Math.pow(rnd(), 0.49);
-      const span = Math.sqrt(1 - latitude * latitude) * radius;
-      const position = center.clone().add(v(Math.cos(azimuth) * width * span, latitude * height * radius, Math.sin(azimuth) * depth * span));
-      const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.51) * 2.15, rnd() * tau, (rnd() - 0.5) * 1.62));
-      const size = 0.15 + rnd() * 0.25;
-      const summer = greenery[(hue + Math.floor(rnd() * 5)) % greenery.length].clone();
-      summer.multiplyScalar(0.71 + 0.28 * rnd() + 0.17 * (latitude + 1));
-      leaves.push({ position, rotation, scale: v(size * (0.85 + rnd() * 0.82), size, size), tint: summer });
-    }
-  }
-
-  for (const coords of boughs) {
-    const points = coords.map(coord => v(...coord));
-    grow(points, [0.38, 0.27, 0.14, 0.014], 15, 12);
-    const curve = new THREE.CatmullRomCurve3(points);
-    for (let i = 0; i < 11; i++) {
-      const phase = 0.34 + i / 16;
-      const joint = curve.getPointAt(phase);
-      const azimuth = (i * 2.39) % tau + rnd() * 0.5;
-      const distance = 0.64 + 1.51 * rnd();
-      const tip = joint.clone().add(v(Math.cos(azimuth) * distance, 0.34 + rnd() * 1.05, Math.sin(azimuth) * distance));
-      const middle = joint.clone().lerp(tip, 0.54).add(v(0, 0.02 + rnd() * 0.22, 0));
-      grow([joint, middle, tip], [0.09 * (1.14 - phase), 0.037, 0.005], 6, 7);
-      cluster(tip, 0.83 + rnd() * 0.65, 0.72 + rnd() * 0.69, 0.47 + rnd() * 0.52, 85);
-      cluster(middle, 0.55 + rnd() * 0.35, 0.56 + rnd() * 0.36, 0.38 + rnd() * 0.3, 25);
-    }
-  }
-  barkBatch.flush();
-  instancer(root, leafGeometry(), leafMaterial, leaves, true);
-}
-
 function starFlower(petals, tipWidth, cup) {
   const positions = [];
   const colors = [];
@@ -339,6 +263,8 @@ function plantings(ctx, rnd) {
   }
 
   const beds = [
+    [1.95,-1.78,.35,.83,31,[2,4,7]],
+    [-.55,-2.99,.42,.36,24,[0,4,6]],
     [-15.7, 12.18, 1.45, 0.95, 76, [0, 2, 2, 4, 7]],
     [-13.65, 10.85, 1.24, 0.76, 67, [0, 0, 4, 5, 6]],
     [-12.0, 9.19, 0.58, 1.04, 44, [0, 2, 2, 3, 5]],
@@ -384,59 +310,6 @@ function plantings(ctx, rnd) {
   petalTypes.forEach((geometry, index) => instancer(root, geometry, leafMat, flowers[index], false));
 }
 
-function dressSkirt() {
-  const rings = [[0.17, 0.37, 0.11, -0.03], [0.2, 0.21, 0.17, 0.023], [0.251, 0.11, 0.24, 0.124], [0.298, -0.044, 0.19, 0.258]];
-  const positions = [];
-  const indices = [];
-  const segments = 36;
-  rings.forEach(([width, height, depth, forward], row) => {
-    for (let i = 0; i <= segments; i++) {
-      const a = i * tau / segments;
-      const folds = (0.042 * Math.sin(a * 14 + height * 7) + 0.022 * Math.sin(a * 5)) * row / 3;
-      positions.push(Math.cos(a) * (width + folds), height + folds * 0.39, Math.sin(a) * (depth + folds) + forward);
-      if (row === rings.length - 1 || i === segments) continue;
-      const j = row * (segments + 1) + i;
-      indices.push(j, j + 1, j + segments + 1, j + 1, j + segments + 2, j + segments + 1);
-    }
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function hairCap() {
-  const positions = [];
-  const indices = [];
-  const colors = [];
-  const dark = color('#47342c');
-  const top = color('#725043');
-  const rows = 17;
-  const columns = 32;
-  for (let row = 0; row <= rows; row++) {
-    for (let col = 0; col <= columns; col++) {
-      const a = col * tau / columns;
-      const front = (Math.sin(a) + 1) * 0.5;
-      const length = 1.01 + 1.53 * (1 - Math.pow(front, 1.68)) + 0.1 * Math.cos(a * 6);
-      const t = length * Math.max(0.001, row / rows);
-      const lock = 1 + 0.052 * Math.sin(13 * a + t * 5);
-      const c = dark.clone().lerp(top, 0.38 + 0.24 * Math.cos(a - 0.56) + 0.17 * Math.cos(13 * a + t * 5));
-      positions.push(0.192 * Math.sin(t) * Math.cos(a) * lock, 0.22 * Math.cos(t) + 0.024, 0.188 * Math.sin(t) * Math.sin(a) * lock - 0.017);
-      colors.push(c.r, c.g, c.b);
-      if (row === rows || col === columns) continue;
-      const j = row * (columns + 1) + col;
-      indices.push(j, j + 1, j + columns + 1, j + 1, j + columns + 2, j + columns + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 function consolidate(ctx, parent) {
   const bin = ctx.batch(parent);
   const parts = parent.children.filter(object => object.isMesh);
@@ -445,160 +318,6 @@ function consolidate(ctx, parent) {
     parent.remove(part);
   }
   bin.flush();
-}
-
-function girl(ctx) {
-  const root = group(ctx.scene, 10.77, 0.803, 7.42);
-  root.name = 'Girl on the river wall';
-  root.rotation.y = 1.29;
-  const skin = ctx.mat('#e4aa86', { roughness: 0.79 });
-  const rosy = ctx.mat('#ca8876', { roughness: 0.9 });
-  const sleeve = ctx.mat('#e0b269', { roughness: 0.94 });
-  const dress = ctx.mat('#6e9393', { roughness: 0.87, side: THREE.DoubleSide });
-  const trim = ctx.mat('#aec0ac', { roughness: 0.9 });
-  const linen = ctx.mat('#f2e3c7', { roughness: 0.91 });
-  const slipper = ctx.mat('#6e4638', { roughness: 0.79 });
-  const ink = ctx.mat('#342827', { roughness: 0.51 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.87 });
-  const lockDark = ctx.mat('#4d342a', { roughness: 0.89 });
-  const lockLight = ctx.mat('#67463a', { roughness: 0.87 });
-  const ribbonRed = ctx.mat('#b05c4d', { roughness: 0.91 });
-
-  ellipsoid(root, dress, 0, 0.26, -0.055, 0.193, 0.23, 0.141);
-  ellipsoid(root, sleeve, 0, 0.445, -0.053, 0.194, 0.228, 0.117);
-  ellipsoid(root, dress, 0, 0.402, 0.029, 0.132, 0.181, 0.073);
-  ellipsoid(root, skin, 0, 0.69, -0.028, 0.06, 0.119, 0.059);
-  for (const sign of [-1, 1]) {
-    const collar = ellipsoid(root, linen, sign * 0.066, 0.616, 0.05, 0.076, 0.04, 0.053);
-    collar.rotation.z = -0.38 * sign;
-    branch(root, dress, [[sign * 0.129, 0.587, 0.012], [sign * 0.113, 0.47, 0.072], [sign * 0.12, 0.365, 0.098]], [0.027, 0.024, 0.023], 7, 8);
-    for (const y of [0.42, 0.365]) ellipsoid(root, trim, sign * 0.086, y, 0.106, 0.014, 0.014, 0.009);
-
-    branch(root, sleeve, [[sign * 0.162, 0.575, -0.042], [sign * 0.211, 0.406, 0.022], [sign * 0.193, 0.298, 0.137], [sign * 0.109, 0.256, 0.249]], [0.082, 0.062, 0.052, 0.037], 11, 10);
-    ellipsoid(root, sleeve, sign * 0.158, 0.562, -0.047, 0.074, 0.082, 0.072);
-    const cuff = ellipsoid(root, linen, sign * 0.108, 0.255, 0.244, 0.043, 0.039, 0.048);
-    cuff.rotation.y = sign * -0.46;
-    const hand = ellipsoid(root, skin, sign * 0.064, 0.248, 0.283, 0.049, 0.029, 0.073);
-    hand.rotation.y = sign * -0.48;
-
-    const extra = sign * 0.023;
-    branch(root, linen, [[sign * 0.126, 0.055, 0.33], [sign * 0.128, -0.163, 0.414 + extra], [sign * 0.109, -0.499, 0.454 + extra]], [0.071, 0.059, 0.039], 12, 10);
-    const shoe = ellipsoid(root, slipper, sign * 0.106, -0.536, 0.519 + extra, 0.072, 0.054, 0.123);
-    shoe.rotation.x = 0.13;
-    ellipsoid(root, slipper, sign * 0.105, -0.575, 0.523 + extra, 0.069, 0.021, 0.12);
-    ellipsoid(root, linen, sign * 0.106, -0.501, 0.486 + extra, 0.045, 0.017, 0.049);
-  }
-
-  const skirt = group(root, 0, 0.033, 0.008);
-  surface(skirt, dressSkirt(), dress);
-  ellipsoid(skirt, dress, 0, 0.045, 0.06, 0.233, 0.08, 0.176);
-  const hem = [];
-  for (let i = 0; i <= 38; i++) {
-    const a = i * tau / 38;
-    const fold = 0.042 * Math.sin(a * 14 - 0.044 * 7) + 0.022 * Math.sin(a * 5);
-    hem.push([Math.cos(a) * (0.3 + fold), -0.038 + fold * 0.39, 0.258 + Math.sin(a) * (0.195 + fold)]);
-  }
-  branch(skirt, trim, hem, [0.013, 0.013], 96, 6);
-  consolidate(ctx, skirt);
-
-  const head = group(root, 0.005, 0.875, 0.012);
-  head.rotation.x = 0.07;
-  ellipsoid(head, skin, 0, -0.002, 0.008, 0.167, 0.205, 0.154);
-  ellipsoid(head, skin, 0, -0.086, 0.052, 0.145, 0.112, 0.113);
-  ellipsoid(head, skin, 0, -0.043, 0.159, 0.025, 0.032, 0.031);
-  ellipsoid(head, rosy, 0, -0.103, 0.165, 0.032, 0.008, 0.006);
-  for (const side of [-1, 1]) {
-    ellipsoid(head, skin, side * 0.165, -0.043, -0.001, 0.028, 0.045, 0.032);
-    ellipsoid(head, rosy, side * 0.165, -0.047, 0.022, 0.016, 0.026, 0.011);
-    const eye = group(head, side * 0.064, -0.011, 0.147);
-    eye.rotation.y = side * 0.25;
-    ellipsoid(eye, linen, 0, 0, 0, 0.034, 0.022, 0.011);
-    ellipsoid(eye, ink, side * 0.009, -0.002, 0.008, 0.015, 0.021, 0.006);
-    ellipsoid(eye, linen, side * 0.007 + 0.005, 0.007, 0.013, 0.006, 0.006, 0.003);
-    branch(eye, lockDark, [[-0.032, 0.003, 0.001], [-0.014, 0.02, 0.007], [0.017, 0.018, 0.005], [0.032, 0.005, -0.001]], [0.003, 0.004, 0.004, 0.002], 7, 6);
-    branch(eye, lockLight, [[-0.03, 0.043, -0.007], [-0.012, 0.05, -0.006], [0.018, 0.047, -0.006], [0.031, 0.04, -0.009]], [0.004, 0.005, 0.005, 0.001], 7, 6);
-    consolidate(ctx, eye);
-  }
-
-  surface(head, hairCap(), hair);
-  for (let i = 0; i < 5; i++) {
-    const offset = i * 0.044;
-    branch(head, i % 2 ? lockDark : lockLight, [[-0.04 + offset * 0.42, 0.198, 0.07], [-0.094 + offset, 0.161, 0.139], [-0.134 + offset, 0.101, 0.139], [-0.143 + offset, 0.068 + i * 0.012, 0.132]], [0.034, 0.036, 0.022, 0.001], 9, 8);
-  }
-  const hairEnds = [];
-  for (const side of [-1, 1]) {
-    const wisp = group(head, side * 0.15, 0.006, 0.038);
-    branch(wisp, lockDark, [[0, 0.061, 0], [side * 0.02, -0.02, 0.015], [side * 0.002, -0.108, 0.032], [side * -0.028, -0.15, 0.061]], [0.029, 0.033, 0.019, 0.001], 10, 8);
-    hairEnds.push(wisp);
-  }
-
-  const tie = group(head, -0.023, -0.099, -0.17);
-  const leftBow = ellipsoid(tie, ribbonRed, -0.044, 0.01, 0, 0.059, 0.029, 0.017);
-  leftBow.rotation.z = -0.42;
-  const rightBow = ellipsoid(tie, ribbonRed, 0.042, 0.008, -0.006, 0.054, 0.03, 0.022);
-  rightBow.rotation.z = 0.36;
-  ellipsoid(tie, ribbonRed, 0, 0, -0.018, 0.022, 0.022, 0.017);
-  branch(tie, ribbonRed, [[-0.02, -0.006, -0.011], [-0.054, -0.044, -0.012], [-0.074, -0.092, 0.008]], [0.019, 0.022, 0.015], 6, 7);
-  branch(tie, ribbonRed, [[0.012, -0.009, -0.008], [0.037, -0.054, -0.012], [0.052, -0.088, 0.014]], [0.021, 0.02, 0.012], 6, 7);
-  consolidate(ctx, tie);
-  consolidate(ctx, head);
-  consolidate(ctx, root);
-
-  ctx.animate(t => {
-    hairEnds[0].rotation.z = Math.sin(t * 1.43 + 0.4) * 0.071;
-    hairEnds[1].rotation.z = Math.sin(t * 1.19 + 1.6) * 0.063;
-    skirt.rotation.y = Math.sin(t * 1.77) * 0.012;
-    tie.rotation.x = Math.sin(t * 1.44 + 0.8) * 0.15;
-  });
-}
-
-function blackCat(ctx) {
-  const root = group(ctx.scene, 10.79, 0.79, 8.53);
-  root.name = 'Black cat';
-  root.rotation.y = 1.18;
-  const coat = ctx.mat('#252729', { roughness: 0.89 });
-  const sunCoat = ctx.mat('#343438', { roughness: 0.86 });
-  const nose = ctx.mat('#5b4447', { roughness: 0.52 });
-  const earPink = ctx.mat('#625057', { roughness: 0.93 });
-  const eyes = ctx.mat('#baa367', { roughness: 0.46 });
-  const whisker = ctx.mat('#8b7d70', { roughness: 0.8 });
-  ellipsoid(root, coat, 0, 0.151, -0.057, 0.13, 0.155, 0.223);
-  ellipsoid(root, sunCoat, 0, 0.201, 0.055, 0.109, 0.141, 0.151);
-  for (const side of [-1, 1]) {
-    ellipsoid(root, coat, side * 0.073, 0.113, -0.104, 0.078, 0.101, 0.134);
-    ellipsoid(root, coat, side * 0.074, 0.105, 0.145, 0.038, 0.086, 0.044);
-    ellipsoid(root, sunCoat, side * 0.074, 0.038, 0.17, 0.047, 0.036, 0.063);
-  }
-  const head = group(root, 0, 0.303, 0.132);
-  ellipsoid(head, coat, 0, 0.014, 0.004, 0.129, 0.112, 0.119);
-  ellipsoid(head, sunCoat, 0, -0.035, 0.077, 0.086, 0.055, 0.075);
-  ellipsoid(head, nose, 0, -0.027, 0.145, 0.029, 0.016, 0.018);
-  for (const side of [-1, 1]) {
-    const ear = branch(head, coat, [[side * 0.076, 0.058, -0.026], [side * 0.096, 0.109, -0.02], [side * 0.125, 0.182, -0.018]], [0.064, 0.045, 0.002], 9, 8);
-    ear.scale.z = 0.76;
-    const inner = branch(head, earPink, [[side * 0.088, 0.094, 0.009], [side * 0.104, 0.131, 0.013], [side * 0.122, 0.167, -0.002]], [0.024, 0.017, 0.001], 6, 7);
-    inner.scale.z = 0.79;
-    const eye = ellipsoid(head, eyes, side * 0.062, 0.009, 0.107, 0.031, 0.023, 0.011);
-    eye.rotation.y = side * 0.46;
-    ellipsoid(head, coat, side * 0.057, 0.009, 0.117, 0.007, 0.019, 0.009);
-    for (let i = 0; i < 3; i++) {
-      branch(head, whisker, [[side * 0.042, -0.04, 0.135], [side * 0.127, -0.042 - i * 0.01, 0.134], [side * (0.205 - i * 0.013), -0.027 - i * 0.027, 0.102]], [0.003, 0.002, 0.001], 6, 5);
-    }
-  }
-  const tail = group(root, 0, 0.104, -0.223);
-  const tailTip = group(tail, -0.117, 0.215, -0.206);
-  branch(tail, coat, [[0, 0, 0.044], [-0.065, 0.062, -0.106], [-0.103, 0.142, -0.167], [-0.117, 0.221, -0.207]], [0.037, 0.035, 0.033, 0.032], 12, 9);
-  branch(tailTip, coat, [[0, -0.009, 0.006], [-0.036, 0.079, -0.04], [-0.089, 0.114, -0.027], [-0.118, 0.103, 0.011]], [0.031, 0.028, 0.021, 0.003], 10, 9);
-  consolidate(ctx, root);
-  consolidate(ctx, head);
-
-  ctx.animate(t => {
-    const flick = Math.pow(Math.max(0, Math.sin(t * 0.5 + 1.1)), 9);
-    tail.rotation.y = Math.sin(t * 1.3) * (0.046 + 0.24 * flick);
-    tailTip.rotation.x = Math.sin(t * 2.8 + 0.7) * (0.08 + 0.29 * flick);
-    head.rotation.x = -0.09 - 0.18 * Math.pow(Math.max(0, Math.sin(t * 0.41 + 1.8)), 8);
-    head.rotation.y = Math.sin(t * 0.59) * 0.19;
-  });
 }
 
 function boat(ctx, settings) {
@@ -736,20 +455,29 @@ function boat(ctx, settings) {
     for (let i = 0; i < 2; i++) links.push(surface(ctx.scene, cord, line));
     ellipsoid(ctx.scene, line, tie.x, tie.y, tie.z, 0.121, 0.039, 0.12);
   }
-  const wake = ctx.addWake(x, z, length * 0.54);
+  const bowWake = ctx.addWake(x, z, length * .61);
+  const sternWake = ctx.addWake(x, z, length * .47);
+  root.rotation.order='YXZ';
   ctx.animate(t => {
     const sway = t * 0.65 + phase;
-    const bow = ctx.waterHeight(x + Math.sin(yaw) * length * 0.36, z + Math.cos(yaw) * length * 0.36, t);
-    const stern = ctx.waterHeight(x - Math.sin(yaw) * length * 0.36, z - Math.cos(yaw) * length * 0.36, t);
     const slack = tied ? 0.68 : 1;
     root.position.x = x + Math.sin(sway) * 0.118 * slack;
     root.position.z = z + Math.cos(sway * 0.7) * 0.11 * slack;
-    root.position.y = (bow + stern) * 0.5 + Math.sin(sway * 1.43) * 0.026;
     root.rotation.y = yaw + Math.sin(sway * 0.72) * 0.043;
-    root.rotation.x = Math.atan2(stern - bow, length * 0.72) + Math.cos(sway) * 0.019;
-    root.rotation.z = Math.sin(sway * 1.17) * 0.046;
-    wake.x = root.position.x;
-    wake.y = root.position.z;
+    const sn=Math.sin(root.rotation.y), cs=Math.cos(root.rotation.y);
+    bowWake.x=root.position.x+sn*length*.36;
+    bowWake.y=root.position.z+cs*length*.36;
+    sternWake.x=root.position.x-sn*length*.36;
+    sternWake.y=root.position.z-cs*length*.36;
+    const bow=ctx.waterHeight(bowWake.x,bowWake.y,t);
+    const stern=ctx.waterHeight(sternWake.x,sternWake.y,t);
+    const port=ctx.waterHeight(root.position.x-cs*width*.65,root.position.z+sn*width*.65,t);
+    const starboard=ctx.waterHeight(root.position.x+cs*width*.65,root.position.z-sn*width*.65,t);
+    root.position.y=(bow+stern+port+starboard)*.25;
+    root.rotation.x=Math.atan2(stern-bow,length*.72);
+    root.rotation.z=Math.atan2(starboard-port,width*1.3)*.64;
+    bowWake.w=.36+Math.min(.51,Math.max(0,root.position.y-bow)*5);
+    sternWake.w=.30+Math.min(.41,Math.max(0,root.position.y-stern)*4);
     if (tied) {
       root.updateMatrixWorld();
       const moving = knot.clone().applyMatrix4(root.matrixWorld);
@@ -865,7 +593,7 @@ function chimneySmoke(ctx) {
   cloud.minFilter = THREE.LinearFilter;
   cloud.magFilter = THREE.LinearFilter;
   cloud.needsUpdate = true;
-  const chimneys = [[-12.8, 8.63, 2.09, 0.26], [2.29, 8.29, -4.06, 0.14]];
+  const chimneys = [[-11.52, 9.39, 2.04, 0.23], [2.72, 9.04, -4.83, 0.14]];
   chimneys.forEach(([x, y, z, opacity], chimney) => {
     for (let i = 0; i < 7; i++) {
       const material = new THREE.SpriteMaterial({ map: cloud, color: '#e6ded0', depthWrite: false, transparent: true });
@@ -884,10 +612,7 @@ function chimneySmoke(ctx) {
 }
 
 export function buildGarden(ctx) {
-  oldTree(ctx, ctx.rng(8187));
   plantings(ctx, ctx.rng(21243));
-  girl(ctx);
-  blackCat(ctx);
   boat(ctx, { x: 21.1, z: -9.1, length: 3.2, width: 0.66, yaw: 0.78, accent: '#b5664c', phase: 1.07, mast: false });
   boat(ctx, { x: 16.7, z: -7.8, length: 3.52, width: 0.68, yaw: 0.38, accent: '#ac9d6f', phase: 2.77, mast: true });
   boat(ctx, { x: 12.74, z: 16.91, length: 2.57, width: 0.54, yaw: 1.53, accent: '#536c66', phase: 4.78, mast: false, tied: true });

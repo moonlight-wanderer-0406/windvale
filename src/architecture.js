@@ -49,11 +49,11 @@ function surface(THREE, across, down, point) {
   return geometry;
 }
 
-export function buildArchitecture(ctx) {
+export function buildStreetDetails(ctx) {
   const { THREE, scene, batch, mesh, mat, rng, animate } = ctx;
   const random = rng(65091);
   const stage = new THREE.Group();
-  stage.name = 'Windvale town buildings';
+  stage.name = 'Shop displays, street arch and drying line';
   scene.add(stage);
   const baked = batch(stage);
   const cube = new THREE.BoxGeometry();
@@ -65,22 +65,14 @@ export function buildArchitecture(ctx) {
   const stucco = color => mat(color, { map: whitewash, roughness: .96 });
   const timber = color => mat(color, { map: woodgrain, roughness: .84 });
   const twoSided = { side: THREE.DoubleSide };
-  const plaster = [0xf3d8ab, 0xeec59e, 0xf0dfb8, 0xf0bd9b, 0xced3ae, 0xe4cb99].map(stucco);
   const stone = [0xb7a282, 0xb6a58c, 0xc5b194, 0xaa967d, 0xc8bba0, 0xb39d80, 0xacaa8d].map(stucco);
-  const mortar = stucco(0x8e816a);
-  const cream = stucco(0xf2dfb7);
   const shadow = mat(0x3a312e, { roughness: 1 });
   const oak = timber(0x744a32);
   const cedar = timber(0xa16a42);
   const darkWood = timber(0x583e35);
-  const paintedSage = timber(0x588477);
   const paintedPine = timber(0x34615a);
-  const paintedRed = timber(0x804d41);
-  const copper = mat(0x40675e, { roughness: .57, metalness: .12 });
   const iron = mat(0x483d32, { roughness: .7, metalness: .12 });
   const brass = mat(0xb38949, { roughness: .46, metalness: .2 });
-  const clearGlass = [mat(0x738f84, { roughness: .26 }), mat(0x879b82, { roughness: .34 }), mat(0x667a71, { roughness: .27 })];
-  const greenGlass = [mat(0x659c7e, { roughness: .27 }), mat(0x78a98a, { roughness: .3 }), mat(0x4f8472, { roughness: .27 })];
   const glint = mat(0xaec1a1, { roughness: .38 });
   const lamp = mat(0xf9cf7c, { roughness: .72, emissive: 0xc48643, emissiveIntensity: .3 });
   const displayLight = mat(0xf3ca87, { roughness: .8, emissive: 0xf3a753, emissiveIntensity: .27 });
@@ -90,14 +82,7 @@ export function buildArchitecture(ctx) {
   const greenery = [0x748b49, 0x56743e, 0x93aa53, 0x73874b].map(color => mat(color, { roughness: .91 }));
   const blooms = [0xfae6ad, 0xc86d63, 0xefad9e, 0xd99a58, 0xe5d2a2].map(color => mat(color, { roughness: .84 }));
   const breads = [0xdca461, 0xb9753e, 0xe8b776].map(stucco);
-  const tiles = [
-    [0xab5d48, 0xb96951, 0xa35b49, 0xc0775a, 0xaf654e, 0x9a5744],
-    [0x507e73, 0x588579, 0x638977, 0x527769, 0x71917e, 0x4a7468],
-    [0x6f7e78, 0x788578, 0x657870, 0x82907e, 0x768782],
-    [0x9d7252, 0xa37e5b, 0x98704e, 0xaa865e, 0x927557],
-  ].map(palette => palette.map(color => mat(color, { map: whitewash, roughness: .86, ...twoSided })));
   const cloth = [0xa95048, 0xf1d9b1, 0xbac6ac, 0xcd8d73, 0xf0d8ac].map(color => mat(color, { roughness: .94, ...twoSided }));
-  const fadedAwning = mat(0xb25a50, { roughness: .93, ...twoSided });
   const choice = values => values[Math.floor(random() * values.length)];
 
   function local(parent, x, y, z, turn = 0) {
@@ -140,142 +125,6 @@ export function buildArchitecture(ctx) {
     return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, steps: 1, curveSegments: 8 }).translate(0, 0, -depth / 2);
   }
 
-  function pitchedRoof(target, w, d, eaves, rise, palette, shoulder = .35) {
-    const roofW = w + .74;
-    const half = d / 2 + .48;
-    const arc = (u, v) => {
-      const distance = Math.abs(v);
-      return eaves + rise * Math.max(0, 1 - distance) ** .88 + shoulder * Math.cos(u * Math.PI / 2) * (1 - .47 * distance) + .16 * distance ** 8;
-    };
-    const roofY = (x, z) => arc(x * 2 / roofW, z / half);
-    const lining = surface(THREE, 18, 18, (u, v) => {
-      const x = (u - .5) * roofW;
-      const z = (v - .5) * half * 2;
-      return [x, roofY(x, z) - .056, z];
-    });
-    target.add(lining, palette[0]);
-
-    const rows = Math.ceil(half / .37);
-    const cols = Math.ceil(roofW / .4);
-    const dx = roofW / cols;
-    for (const sign of [-1, 1]) {
-      for (let row = 0; row < rows; row++) {
-        const z0 = row * half / rows;
-        const z1 = Math.min(half + .04, (row + 1.26) * half / rows);
-        for (let col = -1; col < cols; col++) {
-          const x0 = Math.max(-roofW / 2, -.5 * roofW + (col + row % 2 * .5) * dx);
-          const x1 = Math.min(roofW / 2, -.5 * roofW + (col + 1 + row % 2 * .5) * dx - .014);
-          if (x1 - x0 < .04) continue;
-          const patch = surface(THREE, 3, 2, (u, v) => {
-            const x = THREE.MathUtils.lerp(x0, x1, u);
-            const z = sign * (THREE.MathUtils.lerp(z0, z1, v) - Math.sin(Math.PI * u) * .055 * v);
-            const arch = Math.sin(Math.PI * u) * .041;
-            return [x, roofY(x, z) + .038 + arch + .025 * v * v, z];
-          });
-          target.add(patch, choice(palette));
-        }
-      }
-      const eave = Array.from({ length: 11 }, (_, i) => {
-        const x = (i / 10 - .5) * roofW;
-        return [x, roofY(x, sign * half) - .09, sign * half];
-      });
-      pipe(target, eave, .092, darkWood, 24);
-      for (let x = -roofW / 2 + .27; x < roofW / 2; x += .48) {
-        beam(target, [x, roofY(x, sign * half) - .22, sign * half], [x, roofY(x, sign * d / 2) - .2, sign * d / 2], .11, cedar);
-      }
-      const edge = Array.from({ length: 15 }, (_, i) => {
-        const z = (i / 14 - .5) * half * 2;
-        return [sign * (roofW / 2 + .025), roofY(sign * roofW / 2, z) - .045, z];
-      });
-      pipe(target, edge, .097, cedar, 26);
-    }
-    for (let x = -roofW / 2; x < roofW / 2; x += .34) {
-      ball(target, .21, .094, .15, x + .16, roofY(x, 0) + .04, 0, choice(palette));
-    }
-  }
-
-  function belt(target, w, d, y, material = darkWood, h = .14) {
-    for (const sign of [-1, 1]) {
-      block(target, w + .13, h, .16, 0, y, sign * d / 2, material);
-      block(target, .16, h, d + .13, sign * w / 2, y, 0, material);
-    }
-  }
-
-  function walls(target, w, d, h, rise, material, palette, frame = true) {
-    block(target, w, h, d, 0, h / 2, 0, material);
-    block(target, w + .16, .5, d + .16, 0, .25, 0, mortar);
-    const gable = polygon([[-d / 2, 0], [d / 2, 0], [d * .26, rise * .51], [0, rise + .14], [-d * .26, rise * .51]], .23);
-    for (const sign of [-1, 1]) {
-      const end = local(target, sign * w / 2, h, 0, sign * Math.PI / 2);
-      end.add(gable, material);
-      for (let col = 0; col < w; col += .71) {
-        block(target, Math.min(.68, w - col), .25, .18, -w / 2 + col + Math.min(.68, w - col) / 2, .21, sign * d / 2, choice(stone));
-      }
-      if (!frame) continue;
-      for (const x of [-w / 2, w / 2]) {
-        block(target, .14, h - .37, .17, x, h / 2 + .15, sign * d / 2, oak);
-      }
-      beam(end, [-d / 2, .03, .14], [0, rise + .06, .14], .16, darkWood);
-      beam(end, [0, rise + .06, .14], [d / 2, .03, .14], .16, darkWood);
-      beam(end, [0, .08, .14], [0, rise + .06, .14], .16, darkWood);
-      beam(end, [-d * .3, .07, .14], [0, rise * .68, .14], .095, oak);
-      beam(end, [d * .3, .07, .14], [0, rise * .68, .14], .095, oak);
-    }
-    belt(target, w, d, h - .02, oak, .2);
-    pitchedRoof(target, w, d, h, rise, palette);
-  }
-
-  function panelWindow(target, x, y, z, w, h, options = {}) {
-    const { trim = oak, pane = clearGlass, shutters = false, sash = true, flowers = false, turn = 0 } = options;
-    const at = local(target, x, y, z, turn);
-    block(at, w + .09, h + .09, .08, 0, 0, .035, shadow);
-    block(at, w + .16, .16, .32, 0, -h / 2 - .06, .106, cream);
-    const rows = sash ? 2 : 1;
-    const columns = sash ? 2 : 1;
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < columns; col++) {
-        const vx = ((col + .5) / columns - .5) * w;
-        const vy = ((row + .5) / rows - .5) * h;
-        block(at, w / columns - .045, h / rows - .05, .028, vx, vy, .078, choice(pane));
-        if (row === rows - 1) {
-          block(at, Math.min(.19, w * .14), .017, .01, vx - w * .085, vy + h * .13, .097, glint, [0, 0, .49]);
-        }
-      }
-    }
-    for (const sign of [-1, 1]) {
-      block(at, .098, h + .166, .14, sign * w / 2, 0, .131, trim);
-      block(at, w + .105, .1, .14, 0, sign * h / 2, .131, trim);
-      if (!shutters) continue;
-      const sw = w * .31;
-      const center = sign * (w / 2 + sw / 2 + .05);
-      block(at, sw, h, .075, center, 0, .105, trim, [0, -sign * .09, 0]);
-      for (let slat = -h / 2 + .12; slat < h / 2 - .055; slat += .103) {
-        block(at, sw * .86, .042, .049, center, slat, .158, shutters, [.24, -sign * .09, 0]);
-      }
-      for (const row of [-1, 1]) {
-        block(at, .09, .037, .028, sign * (w / 2 + .105), row * h * .33, .178, iron);
-      }
-    }
-    if (sash) {
-      block(at, .043, h, .11, 0, 0, .136, trim);
-      block(at, w, .052, .11, 0, 0, .137, trim);
-    }
-    if (flowers) flowerBox(at, w + .1, -h / 2 - .13);
-  }
-
-  function flowerBox(target, width, height) {
-    block(target, width, .2, .37, 0, height - .11, .31, cedar);
-    block(target, width + .06, .06, .41, 0, height, .31, oak);
-    block(target, width - .05, .06, .3, 0, height + .014, .31, soil);
-    for (let x = -width / 2 + .11; x < width / 2 - .06; x += .125) {
-      const stem = .13 + random() * .2;
-      const z = .19 + random() * .23;
-      target.add(leaf, choice(greenery), [x, height + stem * .35, z], [0, random() * tau, .52 - random() * 1.04], [.058, stem * .51, .041]);
-      if (random() > .82) continue;
-      petal(target, x, height + stem, z, .064 + random() * .024, choice(blooms));
-    }
-  }
-
   function petal(target, x, y, z, size, material) {
     for (let i = 0; i < 5; i++) {
       const angle = i / 5 * tau;
@@ -301,29 +150,6 @@ export function buildArchitecture(ctx) {
     }
   }
 
-  function door(target, x, z, w, h, paint, arched = true, turn = 0) {
-    const at = local(target, x, .15, z, turn);
-    const cap = arched ? .34 : .02;
-    const outline = ([width, height, footY = 0]) => {
-      const points = [[-width / 2, footY], [width / 2, footY]];
-      for (let i = 0; i <= 8; i++) {
-        const arc = i * Math.PI / 8;
-        points.push([Math.cos(arc) * width / 2, height - cap + Math.sin(arc) * cap]);
-      }
-      return points;
-    };
-    at.add(polygon(outline([w + .24, h + .16]), .15, .027), darkWood, [0, 0, .075]);
-    at.add(polygon(outline([w, h]), .057), paint, [0, 0, .174]);
-    for (let lx = -w * .34; lx < w * .4; lx += w * .17) {
-      block(at, .014, h - cap - .09, .009, lx, (h - cap) / 2 + .027, .209, darkWood);
-    }
-    block(at, w * .89, .095, .045, 0, h * .26, .217, paint);
-    block(at, w * .89, .087, .045, 0, h * .72, .217, paint);
-    ball(at, .046, .043, .048, w * .29, .87, .246, brass);
-    block(at, w + .3, .14, .57, 0, -.095, .29, stone[4]);
-    block(at, w + .19, .11, .42, 0, -.003, .196, stone[2]);
-  }
-
   function ivy(target, x, y, z, height, lean, turn = 0) {
     const at = local(target, x, y, z, turn);
     const points = Array.from({ length: 11 }, (_, i) => [(i / 10) * lean + .21 * Math.sin(i * 1.25), i / 10 * height, .05 + Math.sin(i * .75) * .04]);
@@ -338,23 +164,6 @@ export function buildArchitecture(ctx) {
         at.add(leaf, choice(greenery), [sx + reach * spread + (random() - .5) * .26, sy + .27 * spread + (random() - .5) * .4, sz + .12 + random() * .13], [random() * .75, .3 - random() * .75, (random() - .5) * 2.6], [.07 + random() * .083, .088 + random() * .12, .022]);
       }
     }
-  }
-
-  function chimney(target, x, y, z, h, palette) {
-    block(target, .68, h, .62, x, y + h / 2, z, mortar);
-    for (let j = 0; j < h; j += .17) {
-      const level = y + j + .075;
-      for (const sign of [-1, 1]) {
-        const width = Math.min(.3, h - j + .19);
-        block(target, width, .14, .068, x + sign * .158, level, z + .312, choice(palette));
-        block(target, width, .14, .068, x + sign * .158, level, z - .312, choice(palette));
-        block(target, .054, .14, width, x + .342, level, z + sign * .145, choice(palette));
-        block(target, .054, .14, width, x - .342, level, z + sign * .145, choice(palette));
-      }
-    }
-    block(target, .91, .145, .84, x, y + h, z, stone[3]);
-    target.add(foot, terracotta, [x, y + h + .19, z], undefined, [.24, .3, .24]);
-    target.add(foot, darkWood, [x, y + h + .349, z], undefined, [.2, .014, .2]);
   }
 
   function signMaterial(small) {
@@ -416,6 +225,35 @@ export function buildArchitecture(ctx) {
     }
   }
 
+  function chalkboard() {
+    const board=local(baked,-6.47,.015,7.08,-.18);
+    const canvas=document.createElement('canvas');
+    canvas.width=256;canvas.height=384;
+    const pen=canvas.getContext('2d');
+    pen.fillStyle='#374039';pen.fillRect(0,0,256,384);
+    pen.strokeStyle='#b1ad91';pen.lineWidth=2;pen.strokeRect(12,11,232,362);
+    pen.textAlign='center';pen.fillStyle='#ede1c2';
+    pen.font='italic 33px Georgia';pen.fillText('Du four',128,67);
+    pen.font='21px Georgia';pen.fillText('PAIN AU LEVAIN',128,123);
+    pen.fillText('Brioche au miel',128,206);
+    pen.fillText('7 h  –  14 h',128,332);
+    for(const [y,rx,ry] of [[153,34,12],[240,23,15]]){
+      pen.beginPath();pen.ellipse(128,y,rx,ry,-.21,0,tau);pen.stroke();
+      for(let n=-1;n<=1;n++){
+        pen.beginPath();pen.moveTo(120+n*11,y-5);pen.lineTo(124+n*11,y+3);pen.stroke();
+      }
+    }
+    const map=new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+    const lean=-.105;
+    block(board,.655,1.03,.071,0,.62,0,oak,[lean,0,0]);
+    board.add(new THREE.PlaneGeometry(.57,.92),mat('#ffffff',{map}),[0,.62,.040],[lean,0,0]);
+    for(const x of [-.28,.28]){
+      beam(board,[x,.018,.11],[x,1.17,-.056],.057,cedar);
+      beam(board,[x,.018,-.48],[x,1.17,-.048],.056,cedar);
+    }
+  }
+
   function breadBasket(target, x, y, z, s, turn) {
     const at = local(target, x, y, z, turn);
     at.add(foot, cedar, [0, s * .133, 0], undefined, [s * .38, s * .27, s * .29]);
@@ -433,38 +271,6 @@ export function buildArchitecture(ctx) {
     }
   }
 
-  function awning(x, y, z, width) {
-    const frame = new THREE.Group();
-    frame.position.set(x, y, z);
-    stage.add(frame);
-    const sheets = batch(frame);
-    const stripes = 14;
-    const pitch = width / stripes;
-    const canopy = (u, v) => {
-      const ripple = Math.cos(u * stripes * tau) * .026 + Math.sin(u * 59) * .009;
-      return [(u - .5) * width, -.52 * v - Math.sin(v * Math.PI) * .062 + ripple * Math.sin(v * 2.2), 1.22 * v];
-    };
-    for (let s = 0; s < stripes; s++) {
-      const main = surface(THREE, 5, 8, (u, v) => canopy((s + u) / stripes, v));
-      const hanging = surface(THREE, 8, 3, (u, v) => {
-        const [x, y, z] = canopy((s + u) / stripes, 1);
-        return [x, y - (.133 + Math.sin(u * Math.PI) * .105) * v, z + (1 - Math.cos(u * tau)) * .018 * v];
-      });
-      sheets.add(main, s % 2 ? fadedAwning : cloth[0]);
-      sheets.add(hanging, s % 2 ? fadedAwning : cloth[0]);
-      const at = local(baked, x, y, z);
-      const along = (s - stripes / 2 + .5) * pitch;
-      if (s === 0 || s === stripes - 1 || s === Math.round(stripes / 2)) {
-        beam(at, [along, -.135, 0], [along, -.57, 1.22], .037, iron);
-      }
-    }
-    beam(baked, [x - width / 2, y - .565, z + 1.206], [x + width / 2, y - .565, z + 1.206], .038, iron);
-    sheets.flush();
-    animate(time => {
-      frame.rotation.x = .011 * Math.sin(time * 1.09) + .004 * Math.sin(time * 2.41 + 1.2);
-    });
-  }
-
   function lantern(target, x, y, z) {
     const at = local(target, x, y, z);
     pipe(at, [[0, .43, -.21], [0, .46, .08], [0, .42, .27], [0, .26, .31]], .026, iron, 12);
@@ -479,34 +285,23 @@ export function buildArchitecture(ctx) {
     }
   }
 
-  function bakery() {
-    const at = local(baked, -11, 0, 3);
-    const w = 6.6;
-    const d = 5.7;
-    walls(at, w, d, 5.33, 2.34, plaster[0], tiles[0]);
-    belt(at, w, d, 3.33, oak, .14);
-    belt(at, w, d, 3.4, cedar, .05);
-    const front = d / 2;
-    for (const x of [-2.15, .1, 2.1]) {
-      panelWindow(at, x, 4.51, front, .91, 1.1, { trim: paintedPine, shutters: paintedSage, flowers: true });
-      panelWindow(at, x, 4.15, -front, .79, .98, { trim: oak, shutters: cedar, turn: Math.PI });
-    }
-    for (const z of [-1.57, .35, 1.73]) {
-      panelWindow(at, w / 2, 4.02, z, .81, 1.13, { trim: paintedPine, shutters: paintedSage, flowers: true, turn: Math.PI / 2 });
-    }
-    panelWindow(at, w / 2, 6.03, .07, .88, .85, { trim: oak, turn: Math.PI / 2 });
-    panelWindow(at, w / 2, 1.96, -1.1, .99, 1.19, { trim: paintedPine, shutters: paintedSage, turn: Math.PI / 2 });
-    panelWindow(at, -w / 2, 3.95, -.49, 1.01, 1.23, { trim: paintedPine, turn: -Math.PI / 2 });
-    door(at, -2.12, front, 1.12, 2.32, paintedPine, true);
-    door(at, .92, -front, 1.17, 2.26, cedar, true, Math.PI);
+  function bakeryDisplay() {
+    const at = local(baked,-9.55,0,3);
+    const front=2.84, w=6.8;
     const store = local(at, .69, 1.47, front);
     block(store, 3.62, 1.95, .125, 0, 0, .09, paintedPine);
     block(store, 3.34, 1.65, .091, 0, 0, .18, shadow);
     block(store, 3.18, 1.49, .055, 0, 0, .235, displayBacking);
-    for (const y of [-.62, -.025, .46]) {
+    for (const [row,y] of [-.62,-.025,.46].entries()) {
       block(store, 3.21, .068, .2, 0, y, .33, oak);
-      for (let x = -1.38; x < 1.46; x += .26) {
-        bread(store, x + (random() - .5) * .08, y + .125 + random() * .022, .39, .155 + random() * .072, random() * .5);
+      for (let x = -1.38; x < 1.46; x += row===1?.44:.31) {
+        const size=.17+random()*.066;
+        if(row===1) {
+          ball(store,.216,.076,.072,x,y+.109,.39,choice(breads),[.05,-.20,-.08]);
+          for(let mark=-1;mark<=1;mark++)ball(store,.013,.013,.052,x+mark*.084,y+.176,.392,breads[2],[.11,.55,.08]);
+          continue;
+        }
+        bread(store,x+(random()-.5)*.064,y+size*.48+.038,.39,size,random()*.67);
       }
     }
     for (const y of [-.064, .42, .785]) block(store, 2.98, .022, .036, 0, y, .321, displayLight);
@@ -523,7 +318,6 @@ export function buildArchitecture(ctx) {
     }
     block(at, 3.51, .455, .08, .68, 3.365, front + .135, oak);
     at.add(new THREE.PlaneGeometry(3.42, .385), signMaterial(false), [.68, 3.365, front + .179]);
-    awning(-11 - .16, 3.115, 3 + front + .115, 6.14);
     const hanging = local(at, w / 2 + .69, 2.8, 2.53, Math.PI / 2);
     block(hanging, .79, .79, .078, 0, 0, 0, oak, [0, 0, .024]);
     const enamel = signMaterial(true);
@@ -540,239 +334,8 @@ export function buildArchitecture(ctx) {
     ivy(at, -3.14, .05, front + .12, 2.8, .44);
     breadBasket(at, 1.98, .036, front + 1.04, 1.02, .27);
     breadBasket(at, 2.75, .04, front + .88, .73, -.32);
-    chimney(at, -1.8, 6.15, -.91, 2.1, tiles[0]);
-  }
+    chalkboard();
 
-  function wedge(radius, inner, angle, height, bevel) {
-    const points = [];
-    for (let i = 0; i <= 4; i++) {
-      const a = (-.5 + i / 4) * angle;
-      points.push([radius * Math.cos(a), -radius * Math.sin(a)]);
-    }
-    for (let i = 4; i >= 0; i--) {
-      const a = (-.5 + i / 4) * angle;
-      points.push([inner * Math.cos(a), -inner * Math.sin(a)]);
-    }
-    return polygon(points, height, bevel).rotateX(-Math.PI / 2);
-  }
-
-  function tower() {
-    const at = local(baked, -2, 0, -7);
-    const rings = 21;
-    const height = 8.4;
-    const radius = 2.42;
-    const narrowing = .19;
-    at.add(new THREE.CylinderGeometry(radius - narrowing - .072, radius - .087, height, 48), mortar, [0, height / 2, 0]);
-    for (let row = 0; row < rings; row++) {
-      const r = radius - narrowing * (row / rings);
-      const count = row < 12 ? 28 : 30;
-      const sector = tau / count;
-      const blocks = [.79, .92, 1].map((scale, i) => wedge(r + i * .018, r - .15, sector * scale - .015, height / rings - .053, .014));
-      for (let i = 0; i < count; i++) {
-        const angle = (i + row % 2 * .51) * sector + (random() - .5) * .016;
-        const level = (row + .5) * height / rings + (random() - .5) * .024;
-        at.add(choice(blocks), choice(stone), [0, level, 0], [0, angle, 0]);
-      }
-    }
-    function ledge(y, r, deep, color) {
-      at.add(new THREE.CylinderGeometry(r * .992, r, deep, 48), color, [0, y, 0]);
-    }
-    ledge(.21, 2.53, .28, stone[2]);
-    ledge(.45, 2.47, .115, stone[4]);
-    ledge(6.46, 2.34, .15, stone[2]);
-    ledge(8.14, 2.41, .16, stone[4]);
-    ledge(8.27, 2.49, .17, cedar);
-    ledge(8.4, 2.57, .17, darkWood);
-    for (let i = 0; i < 29; i++) {
-      const theta = i / 29 * tau;
-      const strut = local(at, Math.sin(theta) * 2.28, 7.9, Math.cos(theta) * 2.28, theta);
-      block(strut, .14, .35, .19, 0, .03, 0, cedar, [.29, 0, 0]);
-    }
-    door(at, .12, radius + .02, 1.02, 2.45, paintedRed);
-    lantern(at, .94, 2.54, radius - .09);
-    planter(at, 1.03, .05, 2.53, .79);
-    ivy(at, -1.21, .05, 2.087, 2.76, -.31, -.41);
-    for (const [angle, level, width, paneH] of [[.32, 4.26, .52, 1.24], [1.47, 5.63, .62, 1.36], [2.8, 4.78, .53, 1.15], [4.48, 3.67, .51, 1.13], [-.67, 7.13, .65, .86], [.72, 7.14, .68, .92], [2.06, 7.12, .68, .92], [3.42, 7.12, .68, .92], [4.78, 7.12, .68, .92]]) {
-      const r = radius - narrowing * (level / height);
-      const x = Math.sin(angle) * r;
-      const z = Math.cos(angle) * r;
-      panelWindow(at, x, level, z, width, paneH, { trim: darkWood, turn: angle, sash: level > 6.8 });
-      const lintel = local(at, x, level + paneH / 2, z, angle);
-      for (let i = 0; i < 5; i++) {
-        const arc = (.08 + .84 * i / 4) * Math.PI;
-        block(lintel, .16, .18, .24, Math.cos(arc) * (width / 2 + .044), Math.sin(arc) * .19 + .02, .08, stone[4], [0, 0, arc - Math.PI / 2]);
-      }
-    }
-    const galleryPoint = (theta, y, r) => [Math.sin(theta) * r, y, Math.cos(theta) * r];
-    const galleryAngles = Array.from({ length: 19 }, (_, i) => -.97 + i * .123);
-    for (let i = 0; i < galleryAngles.length; i++) {
-      const arc = galleryAngles[i];
-      const [x, y, z] = galleryPoint(arc, 3.67, 2.61);
-      block(at, .35, .18, .66, x, y, z, i % 3 ? cedar : oak, [0, arc, 0]);
-      if (i % 2) continue;
-      beam(at, galleryPoint(arc, 3.73, 2.94), galleryPoint(arc, 4.54, 2.94), i % 4 === 0 ? .072 : .05, oak);
-      if (i % 4) continue;
-      beam(at, galleryPoint(arc, 3.14, 2.29), galleryPoint(arc, 3.66, 2.86), .105, darkWood);
-    }
-    pipe(at, galleryAngles.map(a => galleryPoint(a, 4.53, 2.95)), .066, oak, 24);
-    pipe(at, galleryAngles.map(a => galleryPoint(a, 4.015, 2.95)), .036, cedar, 24);
-    const palette = tiles[0];
-    const roofPoint = (u, v, lift = 0) => {
-      const a = u * tau;
-      const r = .038 + v * (2.69 + Math.sin(a * 3) * .029);
-      const cap = 4.17 * (1 - v ** .5) + .21 * (1 - v) + .08 * v ** 7;
-      const curve = (1 - v) ** 2;
-      return [Math.cos(a) * r - curve * .49, 8.43 + cap + lift + Math.sin(a) * .09 * v, Math.sin(a) * r + curve * .17];
-    };
-    at.add(surface(THREE, 76, 23, roofPoint), palette[5]);
-    const ringsRoof = 13;
-    for (let row = 0; row < ringsRoof; row++) {
-      const start = (.19 + .81 * row / ringsRoof) ** 1.63;
-      const end = Math.min(1.001, (.19 + .81 * (row + 1.19) / ringsRoof) ** 1.63);
-      const count = Math.max(8, Math.ceil(tau * end * 2.72 / .37));
-      for (let i = 0; i < count; i++) {
-        const frac = (i + row % 2 * .5) / count;
-        at.add(surface(THREE, 3, 2, (u, v) => roofPoint(frac + (.018 + u * .964) / count, THREE.MathUtils.lerp(start, end, v) - Math.sin(Math.PI * u) * .012 * v, Math.sin(u * Math.PI) * .045 + .034)), choice(palette));
-      }
-    }
-    ledge(8.45, 2.715, .13, darkWood);
-    ball(at, .16, .19, .16, -.49, 12.77, .17, brass);
-    beam(at, [-.49, 12.67, .17], [-.49, 13.19, .17], .034, iron);
-    beam(at, [-.72, 13.03, .17], [-.27, 13.03, .17], .026, iron);
-    at.add(polygon([[-.2, 0], [.14, .09], [.06, 0], [.14, -.07]], .026), copper, [-.38, 13.02, .17]);
-  }
-
-  function balcony(target, wide, floor, z) {
-    block(target, wide + .14, .215, .94, 0, floor, z + .42, stone[2]);
-    block(target, wide + .28, .073, 1.01, 0, floor + .126, z + .45, stone[4]);
-    for (const x of [-wide * .365, wide * .365]) {
-      beam(target, [x, floor - .69, z + .08], [x, floor - .13, z + .66], .16, cedar);
-      block(target, .21, .64, .19, x, floor - .432, z + .066, darkWood);
-    }
-    beam(target, [-wide / 2, floor + .89, z + .9], [wide / 2, floor + .89, z + .9], .078, paintedPine);
-    beam(target, [-wide / 2, floor + .23, z + .9], [wide / 2, floor + .23, z + .9], .051, paintedPine);
-    for (let x = -wide / 2; x < wide / 2 + .01; x += wide / 14) {
-      pipe(target, [[x, floor + .23, z + .9], [x + .007, floor + .45, z + .93], [x, floor + .67, z + .875], [x, floor + .89, z + .9]], .024, iron, 8);
-    }
-    for (const x of [-wide / 2, wide / 2]) {
-      pipe(target, [[x, floor + .88, z + .13], [x, floor + .91, z + .51], [x, floor + .89, z + .9]], .04, paintedPine, 6);
-      pipe(target, [[x, floor + .24, z + .18], [x, floor + .24, z + .5], [x, floor + .24, z + .9]], .026, paintedPine, 6);
-      for (const offset of [.18, .5, .89]) {
-        beam(target, [x, floor + .15, z + offset], [x, floor + .92, z + offset], offset > .8 ? .065 : .04, paintedPine);
-      }
-      ball(target, .066, .077, .066, x, floor + .922, z + .9, brass);
-    }
-  }
-
-  function masonryGroundFloor(target, w, d) {
-    const veneer = polygon([[-.49, -.3], [-.39, -.48], [.36, -.47], [.48, -.22], [.43, .37], [.27, .48], [-.43, .42]], .052, .018);
-    const height = 2.61;
-    for (const rotation of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      const straight = Math.abs(Math.cos(rotation)) > .5;
-      const width = straight ? w : d;
-      const depth = straight ? d : w;
-      const facade = local(target, Math.sin(rotation) * depth / 2, 0, Math.cos(rotation) * depth / 2, rotation);
-      for (let row = 0; row < 10; row++) {
-        const cy = height * (row + .5) / 10;
-        let left = -width / 2 + .042;
-        while (left < width / 2 - .13) {
-          const b = Math.min(.35 + random() * .49, width / 2 - left);
-          const x = left + b * .5;
-          left += b + .014;
-          const frontDoor = rotation === 0 && Math.abs(x - .07) < .655 + b * .43 && cy < 2.29;
-          const rearDoor = rotation === Math.PI && Math.abs(x - .92) < .675 + b * .43 && cy < 2.22;
-          const frontWindow = rotation === 0 && Math.abs(Math.abs(x) - 1.62) < .51 + b * .43 && cy > .76 && cy < 2.13;
-          const sideWindow = !straight && Math.abs(x + Math.sign(rotation) * .81) < .48 + b * .43 && cy > .93 && cy < 2.3;
-          if (frontDoor || rearDoor || frontWindow || sideWindow) continue;
-          facade.add(veneer, choice(stone), [x, cy + (random() - .5) * .035, .018], [0, (random() - .5) * .07, (random() - .5) * .085], [b, .23 + random() * .029, .8 + random() * .32]);
-        }
-      }
-    }
-    const arch = local(target, .07, 1.646, d / 2 + .1);
-    for (let i = 0; i < 9; i++) {
-      const a = (i + .04) / 9 * Math.PI;
-      const b = (i + .96) / 9 * Math.PI;
-      const outer = i === 4 ? .85 : .799;
-      const inner = .627;
-      const points = [[Math.cos(a) * outer, Math.sin(a) * outer], [Math.cos(b) * outer, Math.sin(b) * outer], [Math.cos(b) * inner, Math.sin(b) * inner], [Math.cos(a) * inner, Math.sin(a) * inner]];
-      arch.add(polygon(points, .115, .016), choice(stone));
-    }
-    for (const sign of [-1, 1]) {
-      for (let y = .225; y < 1.64; y += .215) {
-        block(arch, .17 + random() * .055, .194, .133, sign * .715, y - 1.64, 0, choice(stone), [0, .01, (random() - .5) * .06]);
-      }
-    }
-  }
-
-  function glassHouse() {
-    const at = local(baked, 3.7, 0, -3, -.065);
-    const w = 5.3;
-    const d = 5.6;
-    const front = d / 2;
-    walls(local(at, 0, 0, 0, Math.PI / 2), d, w, 5.28, 2.48, plaster[2], tiles[1]);
-    masonryGroundFloor(at, w, d);
-    belt(at, w, d, 2.68, cedar, .119);
-    belt(at, w, d, 4.87, oak, .15);
-    for (const sign of [-1, 1]) {
-      for (const x of [-2.57, 2.57]) {
-        block(at, .16, 2.13, .17, x, 3.79, sign * front, oak);
-      }
-      for (let x = -2.31; x <= 2.35; x += .47) {
-        block(at, .098, .29, .16, x, 4.915, sign * front, cedar, [0, 0, .13]);
-      }
-    }
-    const tall = { trim: paintedPine, pane: greenGlass };
-    block(at, 3.63, 1.89, .14, 0, 3.84, front + .048, paintedPine);
-    panelWindow(at, 0, 3.84, front + .067, 1.08, 1.71, tall);
-    panelWindow(at, -1.17, 3.84, front + .067, 1.08, 1.71, tall);
-    panelWindow(at, 1.17, 3.84, front + .067, 1.08, 1.71, tall);
-    const gableBay = polygon([[-1.69, -.32], [1.69, -.32], [1.14, .22], [0, 1.56], [-1.11, .26]], .131, .024);
-    at.add(gableBay, paintedPine, [0, 5.27, front + .169]);
-    for (const [x, y, h] of [[-1.07, 5.43, .5], [-.61, 5.68, .96], [0, 5.93, 1.46], [.61, 5.68, .96], [1.07, 5.43, .5]]) {
-      panelWindow(at, x, y, front + .231, x === 0 ? .515 : .386, h, { ...tall, sash: false });
-    }
-    block(at, 3.75, .113, .23, 0, 4.965, front + .19, paintedSage);
-    panelWindow(at, -.01, 4.08, -front, 1.14, 1.51, { ...tall, shutters: paintedSage, turn: Math.PI });
-    panelWindow(at, -.01, 5.86, -front - .125, .72, .81, { ...tall, turn: Math.PI });
-    block(at, 3.01, .15, .207, 0, 4.79, front + .105, paintedPine);
-    block(at, 3.19, .089, .25, 0, 4.91, front + .115, cream);
-    balcony(at, 3.71, 2.63, front + .055);
-    planter(at, -1.56, 2.81, front + .61, .73);
-    planter(at, 1.56, 2.81, front + .61, .7);
-    door(at, .07, front, 1.12, 2.11, paintedPine);
-    door(at, -.92, -front, 1.09, 2.05, oak, true, Math.PI);
-    for (const sign of [-1, 1]) {
-      panelWindow(at, sign * 1.62, 1.52, front, .73, 1.07, { ...tall, shutters: paintedSage });
-      lantern(at, sign * .85, 2.03, front + .03);
-      panelWindow(at, sign * w / 2, 3.68, -.97, .96, 1.17, { ...tall, shutters: paintedSage, flowers: true, turn: sign * Math.PI / 2 });
-      panelWindow(at, sign * w / 2, 3.78, 1.08, .96, 1.17, { ...tall, shutters: paintedSage, flowers: true, turn: sign * Math.PI / 2 });
-      panelWindow(at, sign * w / 2, 1.66, .81, .89, 1.19, { ...tall, turn: sign * Math.PI / 2 });
-    }
-    planter(at, -1.07, .012, front + .6, 1.02);
-    planter(at, 2.13, .02, front + .51, .86);
-    ivy(at, w / 2 + .09, .11, 1.79, 4.29, 1.17, Math.PI / 2);
-    chimney(at, -1.48, 6.14, -.97, 1.8, tiles[0]);
-  }
-
-  function cottage({ x, z, turn, w, d, h, roof, finish, facing, detail }) {
-    const at = local(baked, x, 0, z, turn);
-    const rise = w * (.38 + detail * .08);
-    const front = d / 2;
-    const display = { trim: detail === 1 ? paintedRed : oak, shutters: detail === 1 ? terracotta : cedar, flowers: detail === 2 };
-    const structure = facing ? local(at, 0, 0, 0, Math.PI / 2) : at;
-    walls(structure, facing ? d : w, facing ? w : d, h, rise, plaster[finish], tiles[roof], detail !== 0);
-    if (detail) belt(at, w, d, h * .57, oak, .12);
-    for (const sign of [-1, 1]) {
-      panelWindow(at, sign * w * .252, h * .77, front, .73, h * .228, display);
-      panelWindow(at, sign * w * .252, h * .77, -front, .71, h * .228, { ...display, turn: Math.PI });
-      panelWindow(at, sign * w / 2, h * .73, .21, .77, h * .222, { ...display, turn: sign * Math.PI / 2 });
-    }
-    door(at, -w * .19, front, .95, 1.92, detail === 1 ? paintedRed : paintedSage);
-    panelWindow(at, w * .22, h * .33, front, .89, h * .225, display);
-    if (facing) panelWindow(at, 0, h + rise * .36, front + .12, .71, .73, { trim: display.trim });
-    if (detail !== 0) planter(at, -w * .37, .04, front + .38, .74);
-    chimney(at, w * .24, h + rise * .47, -.64, 1.37, detail === 0 ? stone : tiles[0]);
-    return at;
   }
 
   function boathouse() {
@@ -795,17 +358,6 @@ export function buildArchitecture(ctx) {
     outcrop.add(rock, stone[4], [-1.33, -.95, -1.04], [.3, .27, -.19], [.9, .7, .83]);
     block(outcrop, 2.52, .64, 2.31, -.05, .135, -.32, stone[6], [0, -.07, 0]);
     const at = local(outcrop, -.05, .45, -.32, -.07);
-    walls(local(at,0,0,0,Math.PI/2), 2.22, 2.54, 1.79, .98, plaster[1], tiles[0]);
-    belt(at, 2.54, 2.22, .56, cedar, .09);
-    door(at, -.64, 1.11, .585, 1.48, paintedPine);
-    panelWindow(at, .553, 1.115, 1.11, .65, .61, { trim: oak, shutters: cedar });
-    panelWindow(at, 1.27, 1.095, .09, .57, .63, { trim: oak, shutters: cedar, turn: Math.PI / 2 });
-    panelWindow(at, .03, 2.094, 1.23, .47, .42, { trim: paintedPine });
-    const shade = surface(THREE, 17, 5, (u,v)=>[(u-.5)*2.91, 1.68-.36*v + .041*Math.sin(u*tau*9)*v, 1.16+.69*v]);
-    at.add(shade, cloth[0]);
-    const valance = surface(THREE, 53, 3, (u,v)=>[(u-.5)*2.91, 1.32+.041*Math.sin(u*tau*9)-v*(.10+.058*Math.sin(u*Math.PI*9)**2),1.85]);
-    at.add(valance, fadedAwning);
-    for (const side of [-1, 1]) beam(at, [side*1.36, 1.64, 1.12],[side*1.36, 1.29, 1.83],.042,cedar);
     for (let i = 0; i < 13; i++) {
       block(at, .229, .115, .91, (i - 6) * .234, .06, 1.49, i % 4 ? cedar : oak);
     }
@@ -907,12 +459,7 @@ export function buildArchitecture(ctx) {
     }
   }
 
-  bakery();
-  tower();
-  glassHouse();
-  cottage({ x: -13.76, z: -7.92, turn: .14, w: 4.52, d: 4.98, h: 4.96, roof: 2, finish: 3, facing: true, detail: 1 });
-  cottage({ x: -8.04, z: -13.1, turn: -.22, w: 4.65, d: 4.33, h: 4.22, roof: 3, finish: 5, facing: false, detail: 0 });
-  cottage({ x: 2.75, z: -15.4, turn: .24, w: 4.44, d: 4.65, h: 4.89, roof: 0, finish: 4, facing: true, detail: 2 });
+  bakeryDisplay();
   boathouse();
   passage();
   laundry();

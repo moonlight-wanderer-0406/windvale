@@ -1,13 +1,13 @@
 import {
-  BoxGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry,
+  BoxGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry,
   Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
+  Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
   Points, ShaderMaterial, Shape, SphereGeometry, Vector3
 } from 'three';
 
 const waterLevel = -1.5;
-const crest = { x: 19.3, z: -81 };
-const cascade = { x: 24.8, z: -46.3 };
+const crest = { x: 64, z: -76 };
+const cascade = { x: 33.5, z: -46.3 };
 const tau = Math.PI * 2;
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -24,30 +24,30 @@ function noise(x, z) {
     mix(hash(ix, iz + 1), hash(ix + 1, iz + 1), u), v);
 }
 
-function sky(scene, animate, sun) {
+function sky(scene, animate, sun, clouds) {
   const material = new ShaderMaterial({
     side: DoubleSide,
     depthWrite: false,
     toneMapped: false,
     uniforms: {
       time: { value: 0 },
-      zenith: { value: new Color('#599dc9') },
-      middle: { value: new Color('#94c2dc') },
-      horizon: { value: new Color('#eddccb') },
-      cloud: { value: new Color('#fff2d8') },
-      cloudShadow: { value: new Color('#c2cddd') },
+      zenith: { value: new Color('#386fa4') },
+      middle: { value: new Color('#719ec8') },
+      horizon: { value: new Color('#e6ded2') },
+      clouds: { value:clouds },
       sun: { value: (sun || new Vector3(-24, 35, 23)).clone().normalize() }
     },
     vertexShader: `
       varying vec3 direction;
       void main() {
         direction = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix)*position,1.);
         gl_Position.z = gl_Position.w;
       }
     `,
     fragmentShader: `
-      uniform vec3 zenith, middle, horizon, cloud, cloudShadow, sun;
+      uniform vec3 zenith, middle, horizon, sun;
+      uniform sampler2D clouds;
       uniform float time;
       varying vec3 direction;
 
@@ -56,35 +56,11 @@ function sky(scene, animate, sun) {
         p += dot(p, p + 45.32);
         return fract(p.x * p.y);
       }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        vec2 u = f * f * (3. - 2. * f);
-        return mix(mix(hash(i), hash(i + vec2(1.,0.)), u.x),
-          mix(hash(i + vec2(0.,1.)), hash(i + vec2(1.,1.)), u.x), u.y);
-      }
-      float puff(vec2 p) {
-        return 0.54 * noise(p) + 0.27 * noise(p * 2.07 + 7.) +
-          0.13 * noise(p * 4.03 - 9.3) + 0.06 * noise(p * 8.12 + 2.);
-      }
-      float lobe(vec2 p, vec2 center, vec2 radius) {
-        return (1. - length((p - center) / radius)) * min(radius.x, radius.y);
-      }
-      vec2 bank(vec2 p, float phase) {
-        if (abs(p.x) > 1.46 || p.y > 1.2 || p.y < -.8) return vec2(0.);
-        float n = puff(p * vec2(3.1, 2.9) + vec2(14. + phase * 12., 30.));
-        vec2 q = p + vec2(n - .5, noise(p * 3. + 2.) - .5) * .12;
-        float mass = lobe(q, vec2(-.41,-.17), vec2(.73,.31));
-        mass = max(mass, lobe(q, vec2(.39,-.10), vec2(.80,.31)));
-        mass = max(mass, lobe(q, vec2(-.51,.14), vec2(.41,.40)));
-        mass = max(mass, lobe(q, vec2(-.27 + phase*.31,.31), vec2(.32,.60 + phase*.08)));
-        mass = max(mass, lobe(q, vec2(.02,.36 + phase*.16), vec2(.35,.42)));
-        mass = max(mass, lobe(q, vec2(.29,.29 - phase*.12), vec2(.37,.42)));
-        mass = max(mass, lobe(q, vec2(.62,.18), vec2(.28,.29)));
-        mass += (n - .53) * .47;
-        float mask = smoothstep(-.065, 0.075, mass);
-        float light = smoothstep(-.31, .65, p.y + (n - .42) * 1.49 - p.x * .23)
-          * (.83 + .17 * puff(q * 7.1 + 11.));
-        return vec2(mask, light);
+      vec3 cloudBank(vec3 sky,vec2 p,vec2 centre,vec2 extent,vec2 cell){
+        vec2 uv=(p-centre)/extent+.5;
+        if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return sky;
+        vec4 cloud=texture2D(clouds,(cell+uv)*.5);
+        return mix(sky,cloud.rgb,cloud.a*.96);
       }
       void main() {
         vec3 d = normalize(direction);
@@ -95,16 +71,14 @@ function sky(scene, animate, sun) {
           (1. - smoothstep(0.12, 0.66, y));
         vec2 p = vec2(atan(d.x, -d.z), y);
         float drift = time * .00035;
-        vec2 a = bank((p - vec2(-.67 + drift,.185)) / vec2(.17,.067), .33);
-        vec2 b = bank((p - vec2(-.25 + drift*.71,.251)) / vec2(.085,.059), .66);
-        vec2 c = bank((p - vec2(.445 + drift*.51,.203)) / vec2(.111,.078), .38);
-        vec2 d0 = bank((p - vec2(.075 + drift*.41,.227)) / vec2(.071,.044), .94);
-        vec2 e = bank((p - vec2(2.52 + drift*.34,.162)) / vec2(.22,.064), .87);
-        color = mix(color, mix(cloudShadow, cloud, a.y), a.x * .96);
-        color = mix(color, mix(cloudShadow, cloud, b.y), b.x * .89);
-        color = mix(color, mix(cloudShadow, cloud, c.y), c.x * .90);
-        color = mix(color, mix(cloudShadow, cloud, d0.y), d0.x * .72);
-        color = mix(color, mix(cloudShadow, cloud, e.y), e.x * .71);
+        p.x-=drift;
+        color=cloudBank(color,p,vec2(-.73,.17),vec2(.46,.18),vec2(1,0));
+        color=cloudBank(color,p,vec2(-.24,.222),vec2(.37,.19),vec2(0,1));
+        color=cloudBank(color,p,vec2(.057,.259),vec2(.23,.19),vec2(1,1));
+        color=cloudBank(color,p,vec2(.456,.274),vec2(.47,.255),vec2(0,0));
+        color=cloudBank(color,p,vec2(.91,.245),vec2(.51,.244),vec2(1,0));
+        color=cloudBank(color,p,vec2(2.37,.146),vec2(.71,.16),vec2(0,1));
+        color=cloudBank(color,p,vec2(-2.20,.174),vec2(.68,.22),vec2(1,1));
         color += (hash(gl_FragCoord.xy) - .5) * .00135;
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
@@ -170,17 +144,54 @@ function mountain(scene, options) {
     color.copy(base).lerp(grass, clamp(.55 * broad + .57 * shade));
     color.lerp(stone, clamp((slope - .65) * 1.31 + (ridge - .65) * 1.48) * (.58 + shade * .36));
     color.lerp(soil, clamp((2.4 - py) / 7.4) * .88);
-    color.multiplyScalar(.69 + shade * .32 + .17 * small);
+    const pockets = ease(clamp((noise(px*.19+seed,pz*.18)-.26)*2.35));
+    color.multiplyScalar((.62+shade*.38+.18*small)*(1-(fog?.32:.09)*pockets));
+    if(fog) color.lerp(base,.20*ridge);
     positions.setY(i, py);
     data.push(color.r, color.g, color.b);
   }
 
   geometry.setAttribute('color', new Float32BufferAttribute(data, 3));
   geometry.computeBoundingSphere();
-  const mesh = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, fog }));
+  const Surface=plateau?MeshLambertMaterial:MeshBasicMaterial;
+  if(plateau)geometry.computeVertexNormals();
+  const hillPaint=new Surface({vertexColors:true,fog});
+  hillPaint.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 hillside;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nhillside=position;');
+    shader.fragmentShader=`
+      varying vec3 hillside;
+      float pigmentHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+      float pigment(vec2 p){
+        vec2 a=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(pigmentHash(a),pigmentHash(a+vec2(1,0)),f.x),
+                   mix(pigmentHash(a+vec2(0,1)),pigmentHash(a+1.),f.x),f.y);
+      }
+      float lane(vec2 p,vec2 a,vec2 b){
+        vec2 segment=b-a;
+        return length(p-a-segment*clamp(dot(p-a,segment)/dot(segment,segment),0.,1.));
+      }
+    `+shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec2 slope=hillside.xz+vec2(.3,.72)*hillside.y;
+      float moss=pigment(slope*.34)*.51+pigment(slope*1.18)*.31+pigment(slope*3.9)*.18;
+      float pencil=pigment(vec2(slope.x*1.47+hillside.y*.76,slope.y*.27));
+      diffuseColor.rgb*=.76+.27*moss+.12*pencil;
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.65,.79,.76),smoothstep(.48,.66,moss)*.65);
+      ${plateau?`vec2 p=hillside.xz;
+        float dist=min(lane(p,vec2(64.8,-66),vec2(64.4,-63.4)),lane(p,vec2(64.4,-63.4),vec2(61.0,-61.85)));
+        dist=min(dist,lane(p,vec2(61.0,-61.85),vec2(54.8,-63.97)));
+        dist=min(dist,lane(p,vec2(54.8,-63.97),vec2(50.1,-62.53)));
+        dist=min(dist,lane(p,vec2(50.1,-62.53),vec2(46.4,-60.90)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.282,.18)*(.78+.29*moss),
+          1.-smoothstep(.49,.93,dist+(moss-.5)*.47));`:''}
+    `);
+  };
+  const mesh=new Mesh(geometry,hillPaint);
   mesh.name = 'Painted mountain ridgeline';
+  mesh.receiveShadow=Boolean(plateau);
   scene.add(mesh);
-  return { height, x, z, rx, rz, seed };
+  return { height, x, z, rx, rz, seed, width, depth, material:hillPaint };
 }
 
 function instances(group, geometry, material, points, name) {
@@ -202,78 +213,51 @@ function instances(group, geometry, material, points, name) {
   group.add(mesh);
 }
 
-function forestry(scene, ranges, rng) {
-  const landPines = [];
-  const landCrowns = [];
-  const stems = [];
-  const shoreStones = [];
-  const colors = ['#3d5940', '#557649', '#638252', '#788750', '#829a56', '#557650', '#88a165'];
-  const pineGeo = new ConeGeometry(1, 1, 9, 2);
-  const leafGeo = new IcosahedronGeometry(1, 1);
-  const leafPositions = leafGeo.getAttribute('position');
-  const leafNormals = leafGeo.getAttribute('normal');
-  const v = new Vector3();
-  for (let i = 0; i < leafPositions.count; i++) {
-    const x = leafPositions.getX(i);
-    const y = leafPositions.getY(i);
-    const z = leafPositions.getZ(i);
-    const blot = .72 + noise(x * 4 + y * 2, z * 3 + y * 4) * .36 + noise(x * 5, z * 5) * .21;
-    leafPositions.setXYZ(i, x * blot + .10 * y, y * blot, z * blot);
-    v.set(x, y + .18, z).normalize();
-    leafNormals.setXYZ(i, v.x, v.y, v.z);
-  }
+function forestry(layout, ranges, rng) {
   for (const [hill, count, minX, maxX, minZ, maxZ] of ranges) {
+    const shade=document.createElement('canvas');
+    shade.width=shade.height=512;
+    const paint=shade.getContext('2d');
+    paint.fillStyle='white';
+    paint.fillRect(0,0,512,512);
     for (let i = 0; i < count; i++) {
       const x = mix(minX, maxX, rng());
       const z = mix(minZ, maxZ, rng());
       const y = hill.height(x, z);
       const patch = noise(x * .19 + hill.seed, z * .18);
       const undergrowth = noise(x * .46 + hill.seed, z * .49) * .35 + patch * .65;
-      if (y < -1.48 || Math.hypot((x - crest.x) * .72, z - crest.z) < 7.6) continue;
+      const court=Math.hypot((x-crest.x)/13.1,(z-crest.z-2.1)/12.7);
+      if (y < -1.48 || court<1) continue;
       if (Math.hypot(x - cascade.x, z - cascade.z + 3) < 5 || Math.abs(hill.height(x + .8, z) - y) > 1.24) continue;
       const spin = rng() * tau;
-      const tint = colors[Math.floor(rng() * colors.length)];
-      if (y < 1.4 && undergrowth < .58) {
-        const s = .20 + rng() * .73;
-        shoreStones.push([x, y + .03, z, s * 1.14, s * .39, s * .76, spin,
-          rng() > .46 ? '#8a8a70' : '#797862']);
-        continue;
-      }
-      if (undergrowth > .58 && (y < 7 || rng() < .44)) {
-        const spread = .46 + rng() * 1.25;
-        landCrowns.push([x, y + spread * .19, z, spread, spread * .29, spread * .81, spin, tint, .18]);
-        landCrowns.push([x + .30 * spread, y + spread * .27, z - .19 * spread, spread * .65,
-          spread * .46, spread * .59, spin + 1.19, '#65834f', -.25]);
-        continue;
-      }
-      if (y < .75 || patch < .28) continue;
-      const h = .69 + rng() * 1.73 + patch * .54;
-      const lean = (rng() - .5) * .39;
-      if (rng() < .43) {
-        landPines.push([x, y + h * .42, z, h * .28, h * .75, h * .28, spin, tint, lean]);
-        landPines.push([x - h * lean * .42, y + h * .66, z, h * .21, h * .64, h * .21, spin + .5, tint, lean]);
-        landPines.push([x - h * lean * .69, y + h * .93, z, h * .15, h * .55, h * .15, spin, tint, lean]);
-        continue;
-      }
-      const lateral = Math.cos(spin) * h * .22;
-      const depth = Math.sin(spin) * h * .28;
-      landCrowns.push([x, y + h * .78, z, h * .41, h * .46, h * .42, spin, tint, lean]);
-      landCrowns.push([x + lateral, y + h * .59, z + depth, h * .38, h * .31, h * .35, spin + .47, tint, -.22]);
-      landCrowns.push([x - lateral, y + h * .63, z - depth, h * .34, h * .35, h * .38, spin - .27, tint, .24]);
-      stems.push([x, y + h * .31, z, h * .036, h * .71, h * .036, spin, '#74604b', -.042]);
+      if (y < .46 || patch < .29 || undergrowth < .30) continue;
+      const species=rng()<.38?3:Math.floor(rng()*3);
+      const h=.88+rng()*2.05;
+      const full=court<1.66 && species!==3 && i%4===0;
+      layout.push(['TreeKit'+species+(full?'':'L'),x,y-.10,z,h*(.86+rng()*.22),h,h,spin]);
+      // Lay the diffuse canopy shadow on the actual sloping surface.
+      paint.save();
+      paint.translate(512*(.5+(x+.46*h-hill.x)/hill.width),512*(.5+(z-.53*h-hill.z)/hill.depth));
+      paint.rotate(-.88);
+      paint.scale(512*h*1.31/hill.width,512*h*.62/hill.depth);
+      const penumbra=paint.createRadialGradient(0,0,.10,0,0,1);
+      penumbra.addColorStop(0,'rgba(28,40,37,.63)');
+      penumbra.addColorStop(.53,'rgba(53,63,51,.42)');
+      penumbra.addColorStop(1,'rgba(76,83,67,0)');
+      paint.fillStyle=penumbra;
+      paint.fillRect(-1,-1,2,2);
+      paint.restore();
     }
+    hill.material.map=new CanvasTexture(shade);
+    hill.material.needsUpdate=true;
   }
-  const mat = new MeshStandardMaterial({ roughness: .97 });
-  instances(scene, pineGeo, mat, landPines, 'Instanced ridge conifers');
-  instances(scene, leafGeo, mat, landCrowns, 'Instanced ridge broadleaf forest');
-  instances(scene, leafGeo, mat, shoreStones, 'Shore shingle over exposed land');
-  instances(scene, new CylinderGeometry(1, 1, 1, 6), mat, stems, 'Instanced ridge trunks');
 }
 
 function viaduct(scene, rng) {
   const bridge = new Group();
   bridge.name = 'Stone railway viaduct';
   bridge.position.set(26.2, 0, -61.7);
+  bridge.scale.y=1.62;
   bridge.rotation.y = .217;
   scene.add(bridge);
   const span = 7.0;
@@ -367,202 +351,18 @@ function viaduct(scene, rng) {
   instances(bridge, cube, material, track, 'Railway tracks');
 }
 
-function castle(scene, rng) {
-  const keep = new Group();
-  keep.name = 'Castle of the upper valley';
-  keep.position.set(crest.x, 24.7, crest.z);
-  keep.scale.setScalar(.91);
-  keep.rotation.y = -.17;
-  scene.add(keep);
-  const cube = new BoxGeometry();
-  const round = new CylinderGeometry(1, 1, 1, 16);
-  const taper = new CylinderGeometry(.75, 1, 1, 16);
-  const cap = new CylinderGeometry(.032, 1, 1, 24);
-  const standard = new MeshStandardMaterial({ roughness: .87 });
-  const walls = [];
-  const rings = [];
-  const roofs = [];
-  const openings = [];
-  const trim = [];
-  const details = [];
-  const roundWalls = [];
-  const wallColors = ['#baab91', '#c9b496', '#cabda1', '#b5a991', '#d0bd9f', '#bcb297', '#ad9b82'];
-  const weather = () => wallColors[Math.floor(rng() * wallColors.length)];
-  const addBox = (array, x, y, z, w, h, d, tint, rot = 0) =>
-    array.push([x, y, z, w, h, d, rot, tint]);
-
-  function facade(x, z, w, d, h, color) {
-    addBox(walls, x, h / 2 - .46, z, w, h + .9, d, color);
-    for (const sign of [-1, 1]) {
-      for (let j = 1; j < Math.floor(w / .94); j++) {
-        const u = x - w / 2 + j * .96;
-        for (let level = 1; level < Math.floor(h / 1.8); level++) {
-          const y = level * 1.77;
-          addBox(openings, u, y, z + sign * (d / 2 + .033), .285, .73, .074, '#616469');
-          addBox(trim, u, y - .41, z + sign * (d / 2 + .104), .43, .14, .21, '#d9c7a8');
-          addBox(trim, u, y + .41, z + sign * (d / 2 + .085), .36, .11, .19, '#d9c7a8');
-        }
-      }
-      for (let j = 0; j < 15; j++) {
-        const randomX = x + (rng() - .5) * (w - .50);
-        addBox(details, randomX, .12 + rng() * (h - .68), z + sign * (d / 2 + .04),
-          .30 + rng() * .37, .19, .091, weather());
-      }
-    }
-  }
-
-  function tower(x, z, radius, h, spire, roof, tint) {
-    addBox(roundWalls, x, h / 2 - .64, z, radius, h + 1.28, radius, tint);
-    addBox(rings, x, h - .44, z, radius * 1.12, .26, radius * 1.12, '#d4c3a4');
-    addBox(rings, x, h - .17, z, radius * 1.18, .20, radius * 1.18, '#c7b79a');
-    addBox(rings, x, h + .28, z, radius * 1.095, .7, radius * 1.095, '#d2bfa0');
-    for (let j = 0; j < 11; j++) {
-      const a = j * tau / 11;
-      const line = radius * 1.047;
-      addBox(trim, x + Math.sin(a) * line, h + .75, z + Math.cos(a) * line,
-        .29, .48, .33, '#d3c1a3', a);
-      if (j % 2) continue;
-      for (const level of [.32, .56, .79]) {
-        addBox(openings, x + Math.sin(a) * radius, h * level, z + Math.cos(a) * radius,
-          .19, .62, .107, '#555c62', a);
-      }
-    }
-    if (!spire) return;
-    const by = h + .72;
-    addBox(roofs, x, by + spire * .5, z, radius * 1.32, spire, radius * 1.32, roof);
-    for (let i = 0; i < 7; i++) {
-      const t = i / 7;
-      const r = radius * 1.32 * (1 - t * .97);
-      addBox(rings, x, by + t * spire, z, r + .04, .065, r + .04, '#6a7d82');
-    }
-    addBox(trim, x, by + spire + .29, z, .087, .72, .087, '#8a7759');
-  }
-
-  function ridgeRoof(x, y, z, width, height, depth, tint) {
-    const profile = new Shape();
-    profile.moveTo(-width / 2, 0);
-    profile.lineTo(-width * .25, height * .54);
-    profile.quadraticCurveTo(-width * .06, height * .88, 0, height);
-    profile.quadraticCurveTo(width * .07, height * .85, width * .27, height * .53);
-    profile.lineTo(width / 2, 0);
-    profile.closePath();
-    const roof = new ExtrudeGeometry(profile, {
-      depth, steps: 1, bevelEnabled: true, bevelSegments: 2, bevelThickness: .07, bevelSize: .075
-    });
-    roof.translate(x, y, z - depth / 2);
-    keep.add(new Mesh(roof, new MeshStandardMaterial({ color: tint, roughness: .91 })));
-  }
-
-  facade(-2.5, -.8, 5.5, 5.48, 10.05, '#c5b596');
-  ridgeRoof(-2.5, 9.55, -.8, 6.04, 4.42, 6.08, '#718388');
-  facade(3.1, .12, 5.15, 3.74, 7.35, '#cdbb9d');
-  ridgeRoof(3.1, 6.90, .12, 5.64, 2.77, 4.12, '#758487');
-  facade(-.7, -4.64, 4.15, 3.75, 7.2, '#bcac91');
-  ridgeRoof(-.7, 6.74, -4.64, 4.5, 2.35, 4.2, '#798689');
-  facade(-.6, 3.4, 14.3, 1.38, 3.92, '#c9ba9d');
-  facade(-7.48, .35, 1.4, 6.2, 3.90, '#b9aa8e');
-  facade(6.15, .35, 1.37, 6.2, 3.90, '#c5b598');
-  addBox(openings, .75, .78, 4.13, 1.10, 1.87, .12, '#5a5d5d');
-  addBox(trim, .75, 1.88, 4.14, 1.35, .17, .16, '#d9c7a8');
-  for (let i = 0; i < 18; i++) {
-    addBox(trim, -7.28 + i * .78, 3.76, 3.7, .415, .59, .63, '#cec1a7');
-  }
-  tower(-7.7, 3.62, 1.26, 5.60, 2.11, '#697f87', '#c3b298');
-  tower(6.6, 3.32, 1.39, 6.76, 2.74, '#657d83', '#c9b596');
-  tower(-5.08, -2.1, 1.47, 12.32, 3.90, '#637881', '#bdaf98');
-  tower(-.1, -4.91, 1.21, 8.92, 3.26, '#73878d', '#bdad95');
-  tower(4.42, -2.7, 1.35, 10.46, 3.46, '#637c85', '#c6b89c');
-  tower(-7.57, -3, 1.19, 5.21, 0, null, '#c5b498');
-  tower(6.41, -3, 1.09, 5.08, 1.8, '#71828b', '#c4b799');
-  instances(keep, cube, standard, walls, 'Castle curtain walls');
-  instances(keep, round, standard, roundWalls, 'Castle stone turrets');
-  instances(keep, taper, standard, rings, 'Castle turret cornices');
-  instances(keep, cap, standard, roofs, 'Castle slate spires');
-  instances(keep, cube, standard, openings, 'Castle window and gate recesses');
-  instances(keep, cube, standard, trim, 'Castle battlements and trim');
-  instances(keep, cube, standard, details, 'Castle weathered masonry');
-}
-
-function riversideHamlet(scene, rng) {
+function riversideHamlet(scene, rng, layout) {
   const land = mountain(scene, {
     x: 51.2, z: -63.4, rx: 19.8, rz: 12.7, peak: 5.6, seed: 9.3,
     resolution: 38, baseHeight: -3.35,
     colors: ['#718064', '#919d6e', '#9e9b83', '#8f936e']
   });
-  const hamlet = new Group();
-  hamlet.name = 'Red roofs beyond the river';
-  scene.add(hamlet);
-
-  const material = new MeshStandardMaterial({ roughness: .89 });
-  const walls = [], roofs = [], details = [];
-  const reds = ['#a0573d', '#bb6946', '#9f6451', '#a35238', '#ae7049'];
-  const ochres = ['#dbc8a4', '#c4b48c', '#d2b39b', '#cbbea2', '#d5b68d'];
-  const cube = new BoxGeometry();
-  const roofSection = new Shape();
-  roofSection.moveTo(-.50, 0);
-  roofSection.lineTo(-.25, .48);
-  roofSection.lineTo(-.018, .97);
-  roofSection.quadraticCurveTo(0, 1.02, .024, .97);
-  roofSection.lineTo(.29, .42);
-  roofSection.lineTo(.50, 0);
-  roofSection.closePath();
-  const roofGeo = new ExtrudeGeometry(roofSection, { depth: 1, bevelEnabled: false }).translate(0, 0, -.5);
-  const hamletPlacements = [
-    [40.7, -61.9, 2.7, 2.4, 3.2], [43.3, -61.5, 2.2, 2.7, 2.8],
-    [48.6, -59.3, 2.58, 2.43, 2.7], [51.3, -60.5, 2.4, 3.1, 3.5],
-    [53.8, -60.6, 2.1, 2.55, 3.3], [56, -62.8, 2.3, 2.24, 4],
-    [47.3, -64.8, 3.04, 3.52, 3.78], [50.6, -67, 3.2, 2.83, 3.54],
-    [55.1, -68.1, 2.4, 2.92, 3.31]
-  ];
-  for (const [i, [x, z, w, h, d]] of hamletPlacements.entries()) {
-    const y = land.height(x, z);
-    const roofY = y + h;
-    const tone = ochres[i % ochres.length];
-    walls.push([x, y + h / 2 - .28, z, w, h + .56, d, 0, tone]);
-    details.push([x, y - .09, z, w + .16, .46, d + .18, 0, '#afa58b']);
-    details.push([x, roofY - .08, z, w + .29, .14, d + .24, 0, '#83634c']);
-    roofs.push([x, roofY, z, w + .31, h * (.40 + rng() * .19), d + .30, 0, reds[i % reds.length]]);
-    const front = z + d / 2 + .036;
-    for (const u of [-.28, .28]) {
-      details.push([x + w * u, y + h * .65, front, .325, .58, .075, 0, '#6b7264']);
-      details.push([x + w * u, y + h * .65 - .33, front, .49, .095, .13, 0, '#d4c5a8']);
-      details.push([x + w / 2 + .035, y + h * .66, z + u * d, .37, .65, .079, Math.PI / 2, '#707d6e']);
-    }
-    details.push([x, y + .57, front, .49, 1.15, .09, 0, '#7a6a57']);
-    details.push([x + w * .29, roofY + .59, z - d * .33, .32, .94, .34, 0, '#aa8a70']);
-  }
-  const towerX = 45.8;
-  const towerZ = -56.85;
-  const towerY = land.height(towerX, towerZ) - .1;
-  const turret = 1.42;
-  walls.push([towerX, towerY + 2.86, towerZ, turret, 5.97, turret, 0, '#cbbb98']);
-  for (const step of [1.32, 3.62, 5.68]) {
-    details.push([towerX, towerY + step, towerZ, turret + .26, .15, turret + .26, 0, '#ded1ac']);
-  }
-  details.push([towerX, towerY + .57, towerZ + .73, .52, 1.15, .11, 0, '#706657']);
-  details.push([towerX, towerY + 2.5, towerZ + .74, .25, .77, .11, 0, '#655f57']);
-  details.push([towerX, towerY + 8.04, towerZ, .065, .55, .065, 0, '#8d7751']);
-  instances(hamlet, new ConeGeometry(1.34, 1, 4), material,
-    [[towerX, towerY + 6.91, towerZ, .94, 2.46, .94, Math.PI / 4, '#a36049']],
-    'Terra cotta clock spire');
-  const clock = new Mesh(new CylinderGeometry(.435, .435, .065, 28),
-    new MeshStandardMaterial({ color: '#d8ccb0', roughness: .83 }));
-  clock.position.set(towerX, towerY + 4.86, towerZ + .735);
-  clock.rotation.x = Math.PI / 2;
-  hamlet.add(clock);
-  for (let mark = 0; mark < 12; mark++) {
-    const angle = mark * tau / 12;
-    details.push([towerX + Math.sin(angle) * .334, towerY + 4.86 + Math.cos(angle) * .334,
-      towerZ + .771, .033, .072, .017, 0, '#716a5b', -angle]);
-  }
-  details.push([towerX + .09, towerY + 4.92, towerZ + .782, .035, .217, .02, 0, '#716456', -1.02]);
-  details.push([towerX, towerY + 4.97, towerZ + .784, .025, .242, .02, 0, '#716456', .07]);
-  instances(hamlet, cube, material, walls, 'Plaster cottages and clock tower');
-  instances(hamlet, roofGeo, material, roofs, 'Terra cotta hamlet roofs');
-  instances(hamlet, cube, material, details, 'Hamlet trim, windows and clock hands');
+  const houses=[[40.7,-61.9,2.7,2.4,3.2],[43.3,-61.5,2.2,2.7,2.8],[48.6,-59.3,2.58,2.4,2.7],[51.3,-60.5,2.4,3.1,3.5],[54,-61,2.2,2.5,3.3],[56,-63,2.4,2.24,4],[47.3,-65,3.0,3.5,3.7],[51,-67,3.2,2.83,3.5],[55,-68,2.4,2.9,3.3]];
+  houses.forEach(([x,z,w,h,d],i)=>layout.push(['HamletKit'+(i%4===0?1:0),x,land.height(x,z),z,w,h,d,rng()*.4-.2]));
+  for(const name of ['ClockKit','ClockFace0','ClockFace1'])layout.push([name,45.8,land.height(45.8,-56.85),-56.85,1,1,1,0]);
 }
 
-function cliffAndFalls(scene, animate, rng) {
+function cliffAndFalls(scene, animate, rng, falls) {
   const place = cascade;
   const rocks = [];
   const green = [];
@@ -644,7 +444,7 @@ function cliffAndFalls(scene, animate, rng) {
       rocks.push([x, y, z - size * .05, size * (1.1 + rng() * .39), size * .4,
         size * .58, rng() * tau, stoneColors[Math.floor(rng() * stoneColors.length)], rng() * .23]);
     }
-    green.push([x, y + size * .33, z + .14, size * 1.15, size * .36, size * .61, rng() * tau,
+    green.push([x, y + size * .17, z - size*.33, size * .88, size * .21, size * .56, rng() * tau,
       greens[Math.floor(rng() * greens.length)], (.5 - rng()) * .72]);
   }
   for (let i = 0; i < 66; i++) {
@@ -689,23 +489,30 @@ function cliffAndFalls(scene, animate, rng) {
       uniform vec3 pale, blue;
       uniform float time, opacity;
 
-      float strands(vec2 p) {
-        float n = sin(p.x * 43. + sin(p.y * 8.1 + p.x * 5.) * 1.15);
-        n += 0.46 * sin(p.x * 91. + cos(p.y * 16.5 - p.x * 14.) * 1.5);
-        n += 0.31 * sin(p.x * 157. + p.y * 6.1 - sin(p.x * 54.));
-        return n * .27 + .48;
+      float seed(vec2 p) {
+        vec3 h=fract(vec3(p.xyx)*.1031);
+        h+=dot(h,h.yzx+33.33);
+        return fract((h.x+h.y)*h.z);
+      }
+      float eddy(vec2 p) {
+        vec2 i=floor(p),f=fract(p);
+        f=f*f*(3.-2.*f);
+        return mix(mix(seed(i),seed(i+vec2(1,0)),f.x),
+                   mix(seed(i+vec2(0,1)),seed(i+1.),f.x),f.y);
       }
       void main() {
-        vec2 p = flow;
-        p.y += time * .13;
-        float lace = strands(p);
-        float brighten = .5 + .5 * sin(p.x * 18.1 + p.y * 12.2 +
-          sin(p.x * 56. + p.y * 33.) * .72);
-        float tone = smoothstep(.24, .86, lace * .86 + brighten * .20 + (1. - flow.y) * .10);
-        vec3 color = mix(blue, pale, .19 + tone * .81);
+        float travelled=flow.y+time*.34;
+        float bend=eddy(vec2(flow.x*3.,flow.y*3.8+time*.22))-.5;
+        float u=flow.x+.12*bend+.021*sin(flow.y*13.+time*.55);
+        float sheets=eddy(vec2(u*8.3,travelled*2.2));
+        float lace=eddy(vec2(u*29.+sheets*1.8,travelled*4.9));
+        float bubbles=eddy(vec2(u*63.+lace,travelled*14.));
+        float tone=smoothstep(.22,.79,.57*sheets+.31*lace+.12*bubbles);
+        tone=mix(tone,.74+.26*bubbles,.32*pow(1.-flow.y,3.));
+        vec3 color=mix(blue,pale,.16+.84*tone);
         float edge = min(flow.x, 1. - flow.x);
         float alpha = opacity * smoothstep(0., .14 + (1.-lace) * .035, edge);
-        alpha *= .52 + .48 * tone;
+        alpha *= .38 + .62 * tone;
         alpha *= smoothstep(0., .08, flow.y);
         gl_FragColor = vec4(color, alpha);
         #include <colorspace_fragment>
@@ -719,22 +526,7 @@ function cliffAndFalls(scene, animate, rng) {
   fallMaterial.uniforms.fogFar = { value: 190 };
   fallMaterial.uniforms.fogDensity = { value: .008 };
 
-  function ribbon(center, width, heightFraction, depthOffset, opacity, phase) {
-    const geometry = new PlaneGeometry(1, 1, 12, 34);
-    const pos = geometry.getAttribute('position');
-    const uv = geometry.getAttribute('uv');
-    for (let i = 0; i < pos.count; i++) {
-      const u = uv.getX(i);
-      const v = uv.getY(i);
-      const widthAt = width * (.78 + .47 * Math.pow(1 - v, 8) + .05 * Math.sin(v * 22 + phase));
-      const x = center + (u - .5) * widthAt + Math.sin(v * 9 + phase) * .075 - v * v * .16;
-      const start = mix(waterLevel + .03, top(x) + .015, heightFraction);
-      const y = mix(waterLevel + .03, start, v);
-      const z = rockFront(x, clamp((y + 2.9) / (top(x) + 2.9))) + depthOffset +
-        .073 * Math.sin(u * 27 + v * 7.1);
-      pos.setXYZ(i, x, y, z);
-    }
-    geometry.computeBoundingSphere();
+  for (const {geometry,opacity} of falls) {
     const material = fallMaterial.clone();
     material.uniforms.time = fallMaterial.uniforms.time;
     material.uniforms.opacity.value = opacity;
@@ -742,11 +534,6 @@ function cliffAndFalls(scene, animate, rng) {
     stream.name = 'Flowing waterfall ribbon';
     scene.add(stream);
   }
-  ribbon(place.x + .20, 3.02, 1, .52, .95, .3);
-  ribbon(place.x - .68, .71, 1, .69, .67, 3);
-  ribbon(place.x + 1.28, .62, 1, .64, .64, 4.1);
-  ribbon(place.x + 3.26, .63, .59, .36, .51, 3.3);
-  ribbon(place.x - 2.71, .52, .66, .41, .58, 6);
 
   const motes = [];
   for (let i = 0; i < 32; i++) {
@@ -787,40 +574,6 @@ function cliffAndFalls(scene, animate, rng) {
   splash.frustumCulled = false;
   scene.add(splash);
 
-  const foamGeo = new PlaneGeometry(10, 6);
-  foamGeo.rotateX(-Math.PI / 2);
-  const foamMaterial = new ShaderMaterial({
-    uniforms: { time: fallMaterial.uniforms.time, tint: { value: new Color('#d0eedc') } },
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      varying vec2 p;
-      void main() {
-        p = uv * 2. - 1.;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 tint;
-      uniform float time;
-      varying vec2 p;
-      void main() {
-        float r = length(p + vec2(0., .16));
-        float phase = r * 25. - time * 3.1 + .63 * sin(p.x * 17. + p.y * 11.);
-        float rings = pow(max(0., sin(phase)), 4.);
-        float breakup = .6 + .4 * sin(p.x * 43. - p.y * 39. + sin(p.x * 14.) * 2.);
-        float alpha = (.17 * (1.-smoothstep(.15,.45,r)) +
-          rings * breakup * .40 * smoothstep(.09,.24,r)) * (1. - smoothstep(.32,.93,r));
-        gl_FragColor = vec4(tint, alpha);
-        #include <colorspace_fragment>
-      }
-    `
-  });
-  const foam = new Mesh(foamGeo, foamMaterial);
-  foam.name = 'Waterfall impact rings';
-  foam.position.set(place.x, waterLevel + .075, place.z + 1.75);
-  scene.add(foam);
-
   animate((time) => {
     fallMaterial.uniforms.time.value = time;
     const positions = splashGeo.getAttribute('position');
@@ -838,8 +591,8 @@ function cliffAndFalls(scene, animate, rng) {
   });
 }
 
-export function buildLandscape({ scene, animate, rng, sun }) {
-  sky(scene, animate, sun);
+export function buildLandscape({ scene, animate, rng, sun, layout }, falls, clouds) {
+  sky(scene, animate, sun, clouds);
   const far = [
     [-123, -147, 67, 32, 32, 4.9], [-71, -156, 59, 38, 37, 2.3],
     [-16, -164, 62, 37, 39, 9.5], [36, -158, 62, 32, 41, 8.6],
@@ -850,8 +603,8 @@ export function buildLandscape({ scene, animate, rng, sun }) {
   ];
   for (const [x, z, rx, rz, peak, seed] of far) {
     mountain(scene, {
-      x, z, rx, rz, peak, seed, resolution: 45, fog: false, baseHeight: -2.2,
-      colors: ['#8fabb9', '#acc4cb', '#b4c6c9', '#bfcccf']
+      x, z, rx, rz, peak:peak*.84, seed, resolution: 45, fog: false, baseHeight: -2.2,
+      colors: ['#7594aa', '#91acb4', '#a4b8bf', '#a5bbbe']
     });
   }
 
@@ -862,18 +615,22 @@ export function buildLandscape({ scene, animate, rng, sun }) {
   ];
   for (const [x, z, rx, rz, peak, seed] of middle) {
     mountain(scene, {
-      x, z, rx, rz, peak, seed, resolution: 56, fog: false, baseHeight: -3.4,
-      colors: ['#7fa09b', '#9fb4a6', '#a4b5ac', '#a8baac']
+      x, z, rx, rz, peak:peak*.81, seed, resolution: 56, fog: false, baseHeight: -3.4,
+      colors: ['#608583', '#85a08b', '#9aaca1', '#849f90']
     });
   }
   const near = mountain(scene, {
-    x: 12.9, z: -81, rx: 43, rz: 35, peak: 31.5, seed: 8.7, resolution: 96,
-    plateau: { ...crest, y: 24.65, rx: 12.9, rz: 9.1 },
+    x: 57.1, z: -78, rx: 37, rz: 35, peak: 31.5, seed: 8.7, resolution: 96,
+    plateau: { x:crest.x,z:crest.z+1.80,y:24.58,rx:16.3,rz:15.8 },
     colors: ['#435e46', '#779163', '#898e78', '#75875c']
   });
   const spur = mountain(scene, {
-    x: 15.1, z: -56.4, rx: 21.5, rz: 17, peak: 21, seed: 3.6, resolution: 64,
+    x: 28.3, z: -56.4, rx: 21.5, rz: 17, peak: 21, seed: 3.6, resolution: 64,
     colors: ['#4b6746', '#809761', '#898e75', '#74875a']
+  });
+  const abutment=mountain(scene,{
+    x:-12.5,z:-56.8,rx:17.8,rz:18.4,peak:24.6,seed:16.4,resolution:58,
+    colors:['#476549','#71855d','#8b9479','#677955']
   });
   const bank = mountain(scene, {
     x: 72, z: -67, rx: 23, rz: 40, peak: 23, seed: 7.4, resolution: 72,
@@ -884,14 +641,14 @@ export function buildLandscape({ scene, animate, rng, sun }) {
     colors: ['#77957e', '#a0ae88', '#a9a893', '#a6a388']
   });
   const rand = rng(5027);
-  forestry(scene, [
-    [near, 1650, -23, 42, -102, -52],
-    [spur, 1080, -5, 33, -71, -40],
+  forestry(layout, [
+    [abutment,370,-28,2,-71,-42],
+    [near, 1970, 21, 96, -102, -45],
+    [spur, 1080, 7, 48, -71, -40],
     [bank, 870, 53, 94, -94, -36],
     [midbank, 330, 62, 93, -48, -11]
   ], rand);
   viaduct(scene, rand);
-  castle(scene, rand);
-  cliffAndFalls(scene, animate, rand);
-  riversideHamlet(scene, rand);
+  cliffAndFalls(scene, animate, rand, falls);
+  riversideHamlet(scene, rand, layout);
 }

@@ -36,54 +36,20 @@ export function coast(z) {
   return bank + (10.8-bank)*terrace + 3.2*smooth(22,48,z) + 4.4*(1-smooth(-43,-27,z));
 }
 
-function hillGroves(THREE, ground, mat, random, height) {
+function hillGroves(layout, random, height) {
   const centers = [[-21,1,12],[-32,12,12],[-47,4,13],[-28,-17,19],[-48,-20,18],[-15,-24,14],[-34,27,13],[-23,29,8]];
-  const bark=new THREE.CylinderGeometry(.32,.51,1,7).translate(0,.5,0);
-  const foliage=new THREE.IcosahedronGeometry(1,2);
-  const p=foliage.attributes.position;
-  for(let i=0;i<p.count;i++) {
-    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-    const d=1+.14*Math.sin(6*x+3*y)*Math.cos(6*z-4*y)+.075*Math.sin(9*y+5*x+8*z);
-    p.setXYZ(i,x*d,y*d,z*d);
-  }
   const woods=centers.flatMap(([cx,cz,count])=>Array.from({length:count},()=>{
     const angle=random()*Math.PI*2,d=Math.sqrt(random())*8.3;
     return [cx+Math.cos(angle)*d,cz+Math.sin(angle)*d,.79+.85*random()];
   })).filter(([x,z])=>x<-17.1 || z<-21.7);
-  const stem=new THREE.InstancedMesh(bark,mat('#6e6450'),woods.length);
-  const crown=new THREE.InstancedMesh(foliage,mat('#e4ebca'),woods.length*5);
-  const shades=['#4a6c49','#557b4c','#72854c','#849459','#5c7e57','#6e884f'].map(c=>new THREE.Color(c));
-  const sample=new THREE.Object3D();
-  const hue=new THREE.Color();
-  woods.forEach(([x,z,s],i)=>{
-    const y=height(x,z), turn=random()*6.28;
-    sample.position.set(x,y,z);
-    sample.scale.set(s*.48,s*1.86,s*.44);
-    sample.rotation.set(.06*Math.cos(turn),turn,.07*Math.sin(turn));
-    sample.updateMatrix();
-    stem.setMatrixAt(i,sample.matrix);
-    for(let j=0;j<5;j++) {
-      const a=turn+j*2.4, r=j===0?.05:.64+random()*.43;
-      sample.position.set(x+Math.cos(a)*r*s,y+(j===0?2.71:1.86+random()*.58)*s,z+Math.sin(a)*r*s);
-      sample.scale.set((1.04+random()*.27)*s,(.65+random()*.32)*s,(.87+random()*.29)*s);
-      sample.rotation.set(.09*Math.sin(a),a,.15*Math.cos(a));
-      sample.updateMatrix();
-      const leaf=i*5+j;
-      crown.setMatrixAt(leaf,sample.matrix);
-      hue.copy(shades[i%shades.length]).lerp(shades[(i+j+1)%shades.length],random()*.47);
-      crown.setColorAt(leaf,hue);
-    }
+  woods.forEach(([x,z,size],i)=>{
+    const h=size*3.3;
+    const distant=x < -33 || z < -29;
+    layout.push(['TreeKit'+(i%3)+(distant?'L':''),x,height(x,z)-.02,z,h,h,h,random()*Math.PI*2]);
   });
-  for(const grove of [stem,crown]) {
-    grove.name='Chestnut groves behind the lanes';
-    grove.castShadow=true;
-    grove.receiveShadow=true;
-    grove.computeBoundingSphere();
-    ground.add(grove);
-  }
 }
 
-export function buildTerrain({ THREE, scene, rng, mat, mesh, batch }) {
+export function buildTerrain({ THREE, scene, rng, mat, mesh, batch, layout }) {
   const ground = new THREE.Group();
   ground.name = 'Stone lanes and river terraces';
   scene.add(ground);
@@ -118,8 +84,17 @@ export function buildTerrain({ THREE, scene, rng, mat, mesh, batch }) {
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  mesh(ground,geo,mat('#ffffff',{vertexColors:true})).castShadow=false;
-  hillGroves(THREE,ground,mat,rng(5044),height);
+  const turf=mat('#ffffff',{vertexColors:true});
+  turf.onBeforeCompile=shader=>{
+    fleckStone(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      float bare=smoothstep(.37,.68,grit(stonePoint*1.13)*.65+grit(stonePoint*6.1)*.35);
+      diffuseColor.rgb=mix(diffuseColor.rgb*.83,vec3(.205,.170,.10),bare*.55);
+    `);
+  };
+  mesh(ground,geo,turf).castShadow=false;
+  hillGroves(layout,rng(5044),height);
 
   const fill = mat('#8b8062',{side:THREE.DoubleSide});
   const edge = [], edgeIx = [];
@@ -166,8 +141,9 @@ export function buildTerrain({ THREE, scene, rng, mat, mesh, batch }) {
       ((x-4.15)/1.20)**2 + ((z-12.15)/1.2)**2<1;
     const promenade = x>4.7 && x<coast(z)-.15 && z>-10 && z<17;
     const junction = Math.abs(z-4.4-.13*x)<1.45 && x>-8.1 && x<7.9;
+    const marketLane = Math.abs(z+2.08-.18*x)<1.16+.13*Math.sin(x*2.3) && x>-6 && x<5.0;
     const landing = Math.abs(x-6.2)<1.8 && z>10 && z<17;
-    return !borderGarden && (street || square || plaza || foreground || porch || promenade || junction || landing);
+    return !borderGarden && (street || square || plaza || foreground || porch || promenade || junction || landing || marketLane);
   }
   const mortarVertices = [], mortarIndices=[];
   for (let row=0;row<180;row++) {
